@@ -75,6 +75,10 @@ Add `pam_lfs.so` to the **account** stack of the services a child can log in thr
 2. If the child already has an active grant, returns success at once.
 3. Otherwise asks `lfs-agent` over `/run/lfs/agent.sock` to raise a request, then sends `PAM_TEXT_INFO` messages ("Waiting for a parent to approve…") and blocks until the agent answers *approved*, *denied* or *timed out*.
 
+The line goes **before** `@include common-account`, with `pam_unix` account checks just ahead of it. On Ubuntu desktops `common-account` ends with `account sufficient pam_localuser.so`, which ends the stack for every local user, so a line after the include is never reached (found in the spike).
+
+How long to wait is bounded by the login programs, not by us: the GNOME login screen goes idle and drops the login after **5 minutes**, and text-console `login` after **60 seconds** (`LOGIN_TIMEOUT`). The module stops just before each (270 s and 55 s) and tells the child that no parent answered.
+
 Why preferred: the desktop never starts, so there is nothing for the child to get around. Text consoles and SSH are covered by the same module.
 
 Risks to check in the spike:

@@ -8,7 +8,7 @@
 //! Usage:
 //!   lfs-agent run [--socket PATH] [--group NAME] [--listen ADDR] [--key-file PATH]
 //!                 [--wait SECONDS] [--grace SECONDS]
-//!   lfs-agent status | approve USER MINUTES | deny USER   [--socket PATH]
+//!   lfs-agent status | approve USER MINUTES | deny USER | revoke USER   [--socket PATH]
 
 mod enforce;
 mod server;
@@ -37,7 +37,7 @@ impl Default for Options {
             group: lfs_proto::DEFAULT_CHILD_GROUP.into(),
             listen: None,
             key_file: "/etc/lfs/parent.key".into(),
-            wait: Duration::from_secs(600),
+            wait: Duration::from_secs(300),
             grace: Duration::from_secs(60),
         }
     }
@@ -45,7 +45,7 @@ impl Default for Options {
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage:\n  lfs-agent run [--socket PATH] [--group NAME] [--listen ADDR] [--key-file PATH] [--wait SECS] [--grace SECS]\n  lfs-agent status | approve USER MINUTES | deny USER  [--socket PATH]"
+        "usage:\n  lfs-agent run [--socket PATH] [--group NAME] [--listen ADDR] [--key-file PATH] [--wait SECS] [--grace SECS]\n  lfs-agent status | approve USER MINUTES | deny USER | revoke USER  [--socket PATH]"
     );
     ExitCode::from(2)
 }
@@ -120,6 +120,9 @@ fn main() -> ExitCode {
             Err(_) => return usage(),
         },
         ["deny", user] => Request::Deny {
+            user: (*user).into(),
+        },
+        ["revoke", user] => Request::Revoke {
             user: (*user).into(),
         },
         _ => return usage(),

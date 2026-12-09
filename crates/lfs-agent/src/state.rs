@@ -107,6 +107,17 @@ impl State {
         Ok(left)
     }
 
+    /// End a grant now. The next tick locks, and logs out after the grace period.
+    pub fn revoke(&mut self, user: &str, now: Instant) -> Result<(), String> {
+        match self.grants.get_mut(user) {
+            Some(g) => {
+                g.until = now;
+                Ok(())
+            }
+            None => Err(format!("{user} has no time running")),
+        }
+    }
+
     pub fn deny(&mut self, user: &str) -> Result<(), String> {
         if self.pending.remove(user).is_none() {
             return Err(format!("no waiting request for {user}"));
@@ -303,6 +314,21 @@ mod tests {
         s.approve("kid", 30, t0 + MIN + Duration::from_secs(10))
             .unwrap();
         assert!(s.tick(t0 + 3 * MIN).is_empty());
+    }
+
+    #[test]
+    fn revoke_locks_then_terminates() {
+        let t0 = Instant::now();
+        let mut s = st();
+        assert!(s.revoke("kid", t0).is_err());
+        s.approve("kid", 30, t0).unwrap();
+        s.revoke("kid", t0 + MIN).unwrap();
+        assert_eq!(s.remaining("kid", t0 + MIN), None);
+        assert_eq!(s.tick(t0 + MIN), vec![Action::Lock { user: "kid".into() }]);
+        assert_eq!(
+            s.tick(t0 + 2 * MIN),
+            vec![Action::Terminate { user: "kid".into() }]
+        );
     }
 
     #[test]

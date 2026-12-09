@@ -63,6 +63,17 @@ impl Agent {
         }
     }
 
+    pub fn revoke(&self, user: &str) -> Reply {
+        let r = self.lock().revoke(user, Instant::now());
+        match r {
+            Ok(()) => {
+                eprintln!("revoked {user}");
+                Reply::Ok
+            }
+            Err(message) => Reply::Error { message },
+        }
+    }
+
     pub fn status(&self) -> Reply {
         let (pending, grants) = self.lock().status(Instant::now());
         Reply::Status { pending, grants }
@@ -147,6 +158,7 @@ impl Agent {
                 write_line(&mut out, &self.approve(&user, minutes))
             }
             Request::Deny { user } => write_line(&mut out, &self.deny(&user)),
+            Request::Revoke { user } => write_line(&mut out, &self.revoke(&user)),
             Request::Status => write_line(&mut out, &self.status()),
         }
     }

@@ -52,19 +52,19 @@ Write down what happens for each test; photos of the screen are perfect.
 |---|---|---|
 | 1 | Log out. Sign in as **your admin account**. | Normal login, no waiting. |
 | 2 | Log out. Sign in as **kid**. | After the password, the login screen shows *"Waiting for a parent to approve…"*. The parent page shows the request. |
-| 3 | Keep waiting about 2 minutes without answering. | The message updates to *"Still waiting… (0:30)"*, *"(1:00)"* and so on. **Note if GDM gives up or shows an error before 10 minutes.** |
-| 4 | On the parent page, press **15 min**. | The desktop opens within a second or two. |
+| 3 | Sign in as kid and don't answer for 5 minutes. | The message updates to *"Still waiting… (0:30)"*, *"(1:00)"* and so on. At 4:30 it says *"No answer from a parent yet. Try again later."* and goes back to the password prompt (just before the login screen's own 5-minute idle limit). |
+| 4 | Sign in as kid again. On the parent page, press **15 min**. | *"Approved: you have 15 minutes."* shows for a few seconds, then the desktop opens (5 to 10 seconds in all). |
 | 5 | Press Super+L to lock, then unlock as kid. | Unlocks normally, no new request (time is still running). |
-| 6 | Log out, sign in as kid again, and press **Not now**. | Login screen says *"A parent said not now."* and goes back to the password prompt. |
+| 6 | Log out. As admin run `sudo lfs-agent revoke kid` (or press **End now** on the parent page) so the 15 minutes from test 4 stop. Sign in as kid again and press **Not now**. | Login screen says *"A parent said not now."* and goes back to the password prompt. |
 | 7 | Sign in as kid, then press **Cancel** on the login screen while it waits. | The request disappears from the parent page within a few seconds. |
-| 8 | Sign in as kid and approve **Custom: 6** minutes. | After about 1 minute a notification says *"5 minutes of computer time left"*, and after 5 minutes one says *"1 minute"*. At 6 minutes the screen locks. |
+| 8 | Sign in as kid and approve **Custom: 6** minutes. Keep using the desktop (move the mouse now and then) so GNOME's own 5-minute idle lock doesn't kick in. | After about 1 minute a notification says *"5 minutes of computer time left"*. After 5 minutes it is replaced by *"1 minute"*. At 6 minutes the screen locks. |
 | 9 | After test 8 locks, try to unlock as kid. | The lock screen waits for approval and the request shows on the parent page. If you do nothing, kid is logged out about 1 minute after the lock. |
 | 10 | Repeat 8, but when it locks press **+15 min** (or approve the new request). | It unlocks and kid is not logged out. |
-| 11 | At the login screen press Ctrl+Alt+F3 and log in as kid on the text console. | Text console shows the waiting message and waits for approval too. Ctrl+Alt+F1 (or F2) goes back. |
+| 11 | Run `sudo lfs-agent revoke kid` first. At the login screen press Ctrl+Alt+F3 and log in as kid on the text console. Approve within 50 seconds. Then try again and don't answer. | Shows the waiting message and opens after approval. Unanswered, it says *"No answer from a parent yet"* at 0:55, before `login` gives up at 60 s. Ctrl+Alt+F1 (or F2) goes back. |
 | 12 | As admin: `sudo systemctl stop lfs-agent`. Then try to sign in as kid. | Refused with *"Family Safety is not running on this computer."* Admin still signs in fine. Start it again with `sudo systemctl start lfs-agent`. |
 | 13 | Reboot, then sign in as kid. | Same as test 2: the agent is running before the login screen appears. |
 
-You can also approve from a terminal on the VM: `sudo lfs-agent status`, `sudo lfs-agent approve kid 30`, `sudo lfs-agent deny kid`.
+You can also approve from a terminal on the VM: `sudo lfs-agent status`, `sudo lfs-agent approve kid 30`, `sudo lfs-agent deny kid`, `sudo lfs-agent revoke kid` (ends running time now).
 
 ## 5. Send back
 

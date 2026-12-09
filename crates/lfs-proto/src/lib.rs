@@ -37,6 +37,8 @@ pub enum Request {
     Approve { user: String, minutes: u32 },
     /// Parent denies the waiting request for a child.
     Deny { user: String },
+    /// Parent ends a child's time now (lock, then log out after the grace period).
+    Revoke { user: String },
     /// Show waiting requests and active grants.
     Status,
 }
@@ -113,16 +115,26 @@ pub fn is_valid_username(name: &str) -> bool {
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
 }
 
+/// `getpwnam_r(3)` and `getgrnam_r(3)` may report "no such entry" as an error,
+/// depending on the NSS modules (Ubuntu desktops use `sss`, which returns ENOENT).
+fn not_found_is_none<T>(e: nix::errno::Errno) -> io::Result<Option<T>> {
+    use nix::errno::Errno;
+    match e {
+        Errno::ENOENT | Errno::ESRCH | Errno::EBADF | Errno::EPERM => Ok(None),
+        e => Err(io::Error::from(e)),
+    }
+}
+
 /// Is `user` a member of `group` (as primary or supplementary group)?
 /// Returns `Ok(false)` when the user or the group does not exist.
 pub fn is_member(user: &str, group: &str) -> io::Result<bool> {
     use nix::unistd::{getgrouplist, Group, User};
     use std::ffi::CString;
 
-    let Some(g) = Group::from_name(group).map_err(io::Error::from)? else {
+    let Some(g) = Group::from_name(group).or_else(not_found_is_none)? else {
         return Ok(false);
     };
-    let Some(u) = User::from_name(user).map_err(io::Error::from)? else {
+    let Some(u) = User::from_name(user).or_else(not_found_is_none)? else {
         return Ok(false);
     };
     if u.gid == g.gid {

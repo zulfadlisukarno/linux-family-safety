@@ -59,18 +59,42 @@ fi
 chmod 0600 /etc/lfs/parent.key
 
 echo "==> Adding the module to login services"
+# The lines must go BEFORE "@include common-account": on Ubuntu desktops that file
+# ends with "account sufficient pam_localuser.so", which stops the account stack
+# for every local user, so anything after the include is never reached.
+# pam_unix runs first so expired accounts are refused before a parent is asked.
+check_order() {
+  # Fail if a line that can end the account stack comes before pam_lfs.
+  awk '/pam_lfs\.so/ { found=1; exit }
+       /^[[:space:]]*account/ && /sufficient|done/ { bad=1 }
+       /^@include[[:space:]]+common-account/ { bad=1 }
+       END { exit !(found && !bad) }' "$1"
+}
+patched=0
 for svc in gdm-password gdm-fingerprint gdm-smartcard gdm-autologin login; do
   f="/etc/pam.d/$svc"
   [[ -f "$f" ]] || continue
-  grep -q "pam_lfs.so" "$f" && { echo "    $svc: already set up"; continue; }
-  cp -p "$f" "/etc/lfs/backup/$svc"
+  [[ -f "/etc/lfs/backup/$svc" ]] || cp -p "$f" "/etc/lfs/backup/$svc"
+  sed -i '/linux-family-safety spike/d' "$f"     # re-running the installer replaces old lines
+  args=""
+  # login(1) gives up after LOGIN_TIMEOUT (60 s); stop waiting first so the child sees why.
+  [[ "$svc" == login ]] && args=" timeout=55"
+  pre="account requisite pam_unix.so $MARK"
+  line="account required pam_lfs.so$args $MARK"
   if grep -q '^@include common-account' "$f"; then
-    sed -i "/^@include common-account/a account required pam_lfs.so $MARK" "$f"
+    sed -i -e "/^@include common-account/i $pre" -e "/^@include common-account/i $line" "$f"
   else
-    echo "account required pam_lfs.so $MARK" >> "$f"
+    printf '%s\n%s\n' "$pre" "$line" >> "$f"
   fi
-  echo "    $svc: done"
+  if check_order "$f"; then
+    echo "    $svc: done"
+    patched=$((patched + 1))
+  else
+    cp -p "/etc/lfs/backup/$svc" "$f"
+    echo "    $svc: NOT patched: something before our line would skip it. Restored the original; please report this."
+  fi
 done
+[[ $patched -gt 0 ]] || { echo "No login service could be patched."; exit 1; }
 
 echo "==> Starting the agent"
 systemctl daemon-reload

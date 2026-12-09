@@ -161,6 +161,7 @@ fn handle(stream: TcpStream, agent: &Agent, key: &str) -> std::io::Result<()> {
             Some(agent.approve(user, minutes))
         }
         ("POST", "/deny") => Some(agent.deny(get(&req.form, "user").unwrap_or(""))),
+        ("POST", "/revoke") => Some(agent.revoke(get(&req.form, "user").unwrap_or(""))),
         _ => return respond(&stream, "404 Not Found", "", "<h1>Not found</h1>"),
     };
     if let Some(Reply::Error { message }) = &msg {
@@ -229,7 +230,9 @@ input{font-size:1rem;width:5rem;padding:.5rem}.muted{color:#666}</style></head><
         h.push_str(&format!(
             "<div class=card><p><b>{u}</b>: {}m {:02}s left</p><form method=post action=/approve>\
 <input type=hidden name=key value=\"{k}\"><input type=hidden name=user value=\"{u}\">\
-<button name=minutes value=15>+15 min</button><button name=minutes value=30>+30 min</button><button name=minutes value=60>+1 hour</button></form></div>",
+<button name=minutes value=15>+15 min</button><button name=minutes value=30>+30 min</button><button name=minutes value=60>+1 hour</button></form>\
+<form method=post action=/revoke><input type=hidden name=key value=\"{k}\"><input type=hidden name=user value=\"{u}\">\
+<button class=no>End now</button></form></div>",
             g.remaining_secs / 60,
             g.remaining_secs % 60
         ));

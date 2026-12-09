@@ -90,3 +90,17 @@ Both warnings are sent on time (agent log: `299s left` at t=60 s, `59s left` at 
 - [`spike-results/lfs-agent.log`](spike-results/lfs-agent.log): `journalctl -u lfs-agent` from install to the end of the run (three boots).
 - [`spike-results/gdm.log`](spike-results/gdm.log): journal filtered for `pam_lfs`, `gdm-password`, `gdm3`, `login` and `getty@tty3`.
 - Screenshots: `NN-…png`, named after the test number (and seconds into the test where that matters).
+
+## Follow-up fixes (on this branch)
+
+| Finding | Fix |
+|---|---|
+| 1. Module never reached | `install.sh` now inserts `account requisite pam_unix.so` and then `pam_lfs.so` **before** `@include common-account`, and checks afterwards that nothing able to end the stack comes first (restoring the file if so). Re-running the installer replaces old lines. Reproduced and verified with `pamtester` against a copy of the 26.04 `common-account`. |
+| 2. Greeter gives up at 5:00 | Module default `timeout` is now 270 s; the agent's own wait is 300 s. |
+| 3. `login` gives up at 60 s | The installer passes `timeout=55` for the `login` service. |
+| 4. 1-minute warning hidden | Warnings use `notify-send --print-id` / `--replace-id`, so the new one replaces the old. |
+| 5. Lock on `manager` session | Only sessions with `Class=user` are locked. |
+| 6. `is_member` and `sss` | ENOENT, ESRCH, EBADF and EPERM from the NSS lookup now mean "no such user or group". |
+| Test plan | New `lfs-agent revoke USER` command and an **End now** button; tests 3, 4, 6, 8 and 11 updated. |
+
+Still to confirm on the VM: tests 2, 3, 8 and 11 with these changes.

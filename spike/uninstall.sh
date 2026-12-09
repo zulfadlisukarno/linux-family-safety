@@ -5,7 +5,8 @@ set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "Run with sudo."; exit 1; }
 
 for f in /etc/pam.d/*; do
-  grep -q "pam_lfs.so" "$f" 2>/dev/null && sed -i '/pam_lfs\.so/d' "$f" && echo "cleaned $f"
+  grep -q -e "pam_lfs.so" -e "linux-family-safety spike" "$f" 2>/dev/null || continue
+  sed -i -e '/pam_lfs\.so/d' -e '/linux-family-safety spike/d' "$f" && echo "cleaned $f"
 done
 systemctl disable --now lfs-agent.service 2>/dev/null || true
 rm -f /etc/systemd/system/lfs-agent.service /usr/local/sbin/lfs-agent

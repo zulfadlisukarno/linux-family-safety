@@ -12,7 +12,7 @@
 //! |---------------------|------------------------|------------------------------------------------|
 //! | `socket=PATH`       | `/run/lfs/agent.sock`  | agent socket                                   |
 //! | `group=NAME`        | `lfs-children`         | members of this group are managed children     |
-//! | `timeout=SECONDS`   | `600`                  | give up waiting for a parent after this long   |
+//! | `timeout=SECONDS`   | `270`                  | give up waiting for a parent after this long   |
 //! | `refresh=SECONDS`   | `30`                   | repeat the "still waiting" message this often  |
 //! | `fail_open`         | off                    | let children in if the agent is not running    |
 //! | `debug`             | off                    | extra messages in the system log               |
@@ -44,7 +44,9 @@ impl Default for Config {
         Self {
             socket: lfs_proto::DEFAULT_SOCKET.into(),
             group: lfs_proto::DEFAULT_CHILD_GROUP.into(),
-            timeout: Duration::from_secs(600),
+            // The GNOME login screen gives up after 5 minutes (the greeter's idle
+            // delay), so stop first and tell the child why.
+            timeout: Duration::from_secs(270),
             refresh: Duration::from_secs(30),
             fail_open: false,
             debug: false,
