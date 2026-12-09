@@ -1,0 +1,11 @@
+[package]
+name = "lfs-agent"
+description = "Linux Family Safety agent for the child's computer (spike version)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+lfs-proto = { path = "../lfs-proto" }
+nix.workspace = true

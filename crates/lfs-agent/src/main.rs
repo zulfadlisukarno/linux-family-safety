@@ -1,0 +1,175 @@
+//! Linux Family Safety agent, spike version.
+//!
+//! Runs as root on the child's computer. It answers the PAM module over a
+//! Unix socket, keeps time, and enforces it with logind. In this spike the
+//! parent approves through a small web page served by the agent itself;
+//! later that moves to the hub.
+//!
+//! Usage:
+//!   lfs-agent run [--socket PATH] [--group NAME] [--listen ADDR] [--key-file PATH]
+//!                 [--wait SECONDS] [--grace SECONDS]
+//!   lfs-agent status | approve USER MINUTES | deny USER   [--socket PATH]
+
+mod enforce;
+mod server;
+mod state;
+mod web;
+
+use lfs_proto::{read_line, write_line, Reply, Request};
+use std::io::BufReader;
+use std::os::unix::net::UnixStream;
+use std::process::ExitCode;
+use std::time::Duration;
+
+pub struct Options {
+    pub socket: String,
+    pub group: String,
+    pub listen: Option<String>,
+    pub key_file: String,
+    pub wait: Duration,
+    pub grace: Duration,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            socket: lfs_proto::DEFAULT_SOCKET.into(),
+            group: lfs_proto::DEFAULT_CHILD_GROUP.into(),
+            listen: None,
+            key_file: "/etc/lfs/parent.key".into(),
+            wait: Duration::from_secs(600),
+            grace: Duration::from_secs(60),
+        }
+    }
+}
+
+fn usage() -> ExitCode {
+    eprintln!(
+        "usage:\n  lfs-agent run [--socket PATH] [--group NAME] [--listen ADDR] [--key-file PATH] [--wait SECS] [--grace SECS]\n  lfs-agent status | approve USER MINUTES | deny USER  [--socket PATH]"
+    );
+    ExitCode::from(2)
+}
+
+fn main() -> ExitCode {
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let mut opts = Options::default();
+    let mut positional = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let a = std::mem::take(&mut args[i]);
+        let mut value = || {
+            i += 1;
+            args.get_mut(i).map(std::mem::take)
+        };
+        let secs = |v: Option<String>| {
+            v.and_then(|s| s.parse::<u64>().ok())
+                .map(Duration::from_secs)
+        };
+        match a.as_str() {
+            "--socket" => match value() {
+                Some(v) => opts.socket = v,
+                None => return usage(),
+            },
+            "--group" => match value() {
+                Some(v) => opts.group = v,
+                None => return usage(),
+            },
+            "--listen" => match value() {
+                Some(v) => opts.listen = Some(v),
+                None => return usage(),
+            },
+            "--key-file" => match value() {
+                Some(v) => opts.key_file = v,
+                None => return usage(),
+            },
+            "--wait" => match secs(value()) {
+                Some(d) => opts.wait = d,
+                None => return usage(),
+            },
+            "--grace" => match secs(value()) {
+                Some(d) => opts.grace = d,
+                None => return usage(),
+            },
+            _ if a.starts_with("--") => return usage(),
+            _ => positional.push(a),
+        }
+        i += 1;
+    }
+
+    let req = match positional
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
+        ["run"] => {
+            return match server::run(opts) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("lfs-agent: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        ["status"] => Request::Status,
+        ["approve", user, minutes] => match minutes.parse() {
+            Ok(m) => Request::Approve {
+                user: (*user).into(),
+                minutes: m,
+            },
+            Err(_) => return usage(),
+        },
+        ["deny", user] => Request::Deny {
+            user: (*user).into(),
+        },
+        _ => return usage(),
+    };
+    match client(&opts.socket, &req) {
+        Ok(Reply::Ok) => ExitCode::SUCCESS,
+        Ok(Reply::Status { pending, grants }) => {
+            println!("Waiting for a parent:");
+            if pending.is_empty() {
+                println!("  (none)");
+            }
+            for p in pending {
+                println!(
+                    "  {:<16} via {:<14} waiting {}s",
+                    p.user, p.service, p.waiting_secs
+                );
+            }
+            println!("Time left:");
+            if grants.is_empty() {
+                println!("  (none)");
+            }
+            for g in grants {
+                println!(
+                    "  {:<16} {}m {:02}s",
+                    g.user,
+                    g.remaining_secs / 60,
+                    g.remaining_secs % 60
+                );
+            }
+            ExitCode::SUCCESS
+        }
+        Ok(Reply::Error { message }) => {
+            eprintln!("lfs-agent: {message}");
+            ExitCode::FAILURE
+        }
+        Ok(other) => {
+            eprintln!("lfs-agent: unexpected reply {other:?}");
+            ExitCode::FAILURE
+        }
+        Err(e) => {
+            eprintln!("lfs-agent: cannot reach agent at {}: {e}", opts.socket);
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn client(socket: &str, req: &Request) -> std::io::Result<Reply> {
+    let s = UnixStream::connect(socket)?;
+    let mut w = s.try_clone()?;
+    write_line(&mut w, req)?;
+    read_line(&mut BufReader::new(s))?
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "no reply"))
+}
