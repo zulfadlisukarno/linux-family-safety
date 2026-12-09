@@ -1,0 +1,92 @@
+# Spike results: login gate on Ubuntu 26.04
+
+Run of the 13 tests in [spike-login-gate.md](spike-login-gate.md) on 2026-12-09, against commit `5ccdc2b` (branch `spike/login-gate`). Screenshots and logs are in [`spike-results/`](spike-results/).
+
+## Summary
+
+**Option A works on Ubuntu 26.04 / GNOME 50 / GDM 50.3, but not as installed today.** On a stock 26.04 desktop, `install.sh` puts `pam_lfs` where PAM never reaches it, so a child logs straight in without approval (test 2). Once the module is moved one line earlier, the gate does what the design asks: it holds GDM, the lock screen and the text console, shows its messages, handles approve/deny/cancel, warns, locks, logs out, survives a reboot and fails closed.
+
+Two time limits outside our control are shorter than the module's 10-minute wait: **the GDM greeter gives up after 5 minutes** and **text-console `login` after 60 seconds**.
+
+| # | Test | Result |
+|---|---|---|
+| 1 | Admin signs in | ✅ Pass |
+| 2 | Kid signs in → waiting message, request on parent page | ❌ **Fail as installed** (kid gets the desktop with no request). ✅ Pass after moving the PAM line ([finding 1](#1-blocker-pam_lfs-is-never-reached-on-a-stock-2604-desktop)) |
+| 3 | Waiting message updates; does GDM give up before 10 min? | ⚠️ Updates every 30 s as designed, but **the greeter resets at 5:00** with no message ([finding 2](#2-the-greeter-gives-up-after-5-minutes)) |
+| 4 | Approve 15 min → desktop opens | ✅ Pass. PAM returns 1 ms after approval; the desktop appears about 5–9 s later because the greeter keeps *"Approved: you have 15 minutes."* on screen first |
+| 5 | Lock and unlock during a grant → no new request | ✅ Pass (`kid allowed, 865s left`) |
+| 6 | "Not now" → *"A parent said not now."*, back to password | ✅ Pass (needed the earlier grant cleared first, see [test plan notes](#notes-on-the-test-plan)) |
+| 7 | Cancel while waiting → request disappears | ✅ Pass, gone from the parent page within 1 s |
+| 8 | Custom 6 min → warnings at 5 and 1 min, lock at 6 min | ✅ Pass with an issue: both warnings fire on time and the lock lands at exactly 6:00, but **the 1-minute notification is hidden behind the 5-minute one** ([finding 4](#4-the-1-minute-warning-is-hidden-behind-the-5-minute-one)) |
+| 9 | Unlock after time-up → waits; no answer → logged out ~1 min after lock | ✅ Pass (logged out at lock + 60 s exactly) |
+| 10 | At lock, parent adds 15 min → unlocks, not logged out | ✅ Pass |
+| 11 | Text console (Ctrl+Alt+F3) waits for approval too | ⚠️ Pass if the parent answers within a minute. **`login` gives up after 60 s** ([finding 3](#3-text-console-login-gives-up-after-60-seconds)) |
+| 12 | Agent stopped → kid refused, admin fine | ✅ Pass (*"Family Safety is not running on this computer. Please ask a parent."*) |
+| 13 | Reboot → agent ready before the login screen | ✅ Pass (agent listening 170 ms before `gdm.service` started) |
+
+Unit tests (`cargo test --release` in the VM): 26 of 27 pass. `lfs-proto`'s `missing_group_is_not_member` fails ([finding 6](#6-is_member-errors-for-unknown-users-when-sss-is-in-nsswitch)).
+
+## Test setup
+
+- **Host:** CachyOS, libvirt/KVM (`qemu:///system`), no host sudo used.
+- **VM `lfs-spike`:** 4 GB RAM, 4 vCPUs, 25 GB virtio disk, UEFI, Spice + virtio GPU, NAT network (`default`).
+- **Ubuntu 26.04 LTS** from the official `resolute-server-cloudimg-amd64.img`, imported with `virt-install --import --cloud-init`, then `ubuntu-desktop-minimal` installed with apt. Result: GNOME Shell / mutter 50.1, GDM 50.3, Wayland, kernel 7.0.0-14. This is not the desktop ISO installer, but the PAM stack is the same one a desktop ISO install gets: `libpam-sss`, the package behind finding 1, is a dependency of `gdm3` itself. The Firefox snap was left out (its download stalled at ~30 kB/s and the tests don't need it).
+- **Build:** inside the VM with Ubuntu's `rustc 1.93.1` / `cargo`, `cargo build --release`, then `sudo ./spike/install.sh --child kid`. `kid` was created beforehand with `adduser --disabled-password` + `chpasswd` so the installer would not prompt.
+- **Driving the VM:** `virsh screenshot` to see the screen and `virsh send-key` to type; SSH as the admin user for logs and `loginctl`. "Pressing" a button on the parent page means sending the same form POST the button sends (`/approve` with `minutes=` or `custom=`, `/deny`).
+
+## Findings
+
+### 1. Blocker: `pam_lfs` is never reached on a stock 26.04 desktop
+
+`/etc/pam.d/common-account` on Ubuntu 26.04 desktop contains (from `libpam-sss`'s `pam-auth-update` profile, `/usr/share/pam-configs/sss`):
+
+```
+account [success=1 new_authtok_reqd=done default=ignore] pam_unix.so
+account requisite   pam_deny.so
+account required    pam_permit.so
+account sufficient  pam_localuser.so
+account [default=bad success=ok user_unknown=ignore] pam_sss.so
+```
+
+For any local user `pam_localuser` succeeds, and `sufficient` means `success=done`, which **ends the whole account stack, including the file that did the `@include`**. `install.sh` adds `account required pam_lfs.so` *after* `@include common-account`, so it never runs: no log line from `pam_lfs`, no request at the agent, and kid gets a desktop. This affects every service the installer patches (`gdm-password`, `login`, …) and the lock screen. `libpam-sss` is a dependency of `gdm3`, so any 26.04 desktop is affected, not only this VM.
+
+Workaround used for the rest of the run (VM only, repo unchanged): put the line just **before** `@include common-account` in the five patched files. Everything after test 2 was run with that change.
+
+Suggested fix for `install.sh`: insert before `@include common-account` (`sed -i "/^@include common-account/i …"`). The catch is that `pam_lfs` then runs before `pam_unix`'s account checks (expired account or password), so an expired child account would ask a parent before being refused. Alternatives worth weighing: a `pam-auth-update` profile that puts `pam_lfs` at the top of `common-account` for every service, or a jump that skips `pam_localuser`. Either way, the installer should check afterwards that the module is actually reached; a dry run with `pamtester` or a check for `done`/`sufficient` lines ahead of it would have caught this.
+
+### 2. The greeter gives up after 5 minutes
+
+The "Still waiting… (m:ss)" message updates every 30 s as designed (screenshots at 1:00 and 4:31). At exactly **5:00** the greeter goes idle (`org.gnome.desktop.session idle-delay` = 300 for the greeter user), blanks the screen and drops the conversation. When woken, it shows an empty password prompt with no message, and the request has disappeared from the parent page (`kid stopped waiting` in the agent log). The module's own 10-minute timeout and its *"No answer from a parent yet"* message are never reached.
+
+Options: set the module's default `timeout` under 300 s (e.g. 270 s) so the child gets a clear message; raise the greeter's `idle-delay` in GDM's dconf defaults during install; or keep a long wait but tell the child plainly that it timed out. The design doc's "10 minutes" should match whichever is chosen.
+
+### 3. Text-console `login` gives up after 60 seconds
+
+`login(1)` enforces `LOGIN_TIMEOUT 60` from `/etc/login.defs`. With an approval at 34 s, test 11 passed and the console showed the full sequence (*Waiting… / Still waiting… (0:30) / Approved: you have 15 minutes.*). With no answer, `getty@tty3` was restarted 58 s after the request; the screen went back to a bare `login:` prompt with no explanation. Options: raise `LOGIN_TIMEOUT` during install, or use a shorter module timeout for the `login` service (e.g. `timeout=55`) so the child sees a message.
+
+### 4. The 1-minute warning is hidden behind the 5-minute one
+
+Both warnings are sent on time (agent log: `299s left` at t=60 s, `59s left` at t=300 s). But they are `--urgency=critical`, and GNOME keeps a critical notification on screen until it is dismissed. Screenshots at t=302 s and t=340 s still show *"5 minutes of computer time left"*; *"1 minute"* only appeared after the lock and unlock. A child who ignores the first warning never sees the second one before the lock. Fix: have the second notification replace the first (`notify-send --replace-id` / the same notification id over D-Bus in step 2), or send the 5-minute warning at normal urgency.
+
+### 5. Smaller observations
+
+- **Lock call on the manager session fails (cosmetic):** `loginctl lock-session <id>` is also called on kid's `manager`-class session and logs `Session does not support lock screen.` The real session locks fine. `enforce::sessions` should only pick sessions with `Class=user`.
+- **Approved → desktop takes 5–9 s, not 1–2 s:** PAM returns success 1 ms after the parent approves and the session opens 10 ms later; the rest is the greeter holding the *"Approved…"* message on screen. Probably fine, but worth adjusting the expectation in the test plan, or dropping the message on the greeter.
+- **Grants carry over logout:** logging out and back in during a grant was let straight in (`kid allowed, 806s left`), as the design says.
+- **Idle blanking interacts with the timer:** in the first run of test 8 nobody touched the VM, GNOME blanked and auto-locked the session at 5 minutes, and the agent's own lock at 6:00 couldn't be told apart from it. The test was repeated with a key tap every 45 s (results above). Nothing to fix, but a real child at a desk won't hit this.
+
+### 6. `is_member` errors for unknown users when `sss` is in nsswitch
+
+`nsswitch.conf` on 26.04 desktop is `passwd: files systemd sss`. Looking up a user that doesn't exist then returns `ENOENT` instead of "not found", so `is_member("no-such-user…", "root")` returns `Err(NotFound)` and the unit test panics. In the PAM module that path is already fail-closed (treated as a child) and only affects users that don't exist, so no login is affected. The fix is to treat `ENOENT` (and `ESRCH`/`EBADF`/`EPERM`, which `getpwnam_r(3)` lists as "not found" in practice) as `Ok(None)`.
+
+## Notes on the test plan
+
+- **Test 6** says "log out, sign in as kid again" right after test 4's 15-minute grant. With the grant still running, kid is let straight in (that's the carry-over behaviour), so there's nothing to say "Not now" to. For the run, the agent was restarted to clear the in-memory grant before tests 6 and 11 (`sudo systemctl restart lfs-agent`). The plan should say to wait for the grant to end or restart the agent, or the agent should get a `revoke` command.
+- **Test 8** should tell the tester to keep using the desktop, or GNOME's own 5-minute idle lock gets in the way.
+- **Test 3** and **test 11** should note the 5-minute and 60-second limits above until they are dealt with.
+
+## Logs
+
+- [`spike-results/lfs-agent.log`](spike-results/lfs-agent.log): `journalctl -u lfs-agent` from install to the end of the run (three boots).
+- [`spike-results/gdm.log`](spike-results/gdm.log): journal filtered for `pam_lfs`, `gdm-password`, `gdm3`, `login` and `getty@tty3`.
+- Screenshots: `NN-…png`, named after the test number (and seconds into the test where that matters).

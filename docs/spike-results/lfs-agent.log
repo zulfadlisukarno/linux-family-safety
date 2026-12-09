@@ -1,0 +1,86 @@
+Dec 09 07:38:07.491028 lfs-spike systemd[1]: Started lfs-agent.service - Linux Family Safety agent (login spike).
+Dec 09 07:38:07.497206 lfs-spike lfs-agent[31915]: lfs-agent listening on /run/lfs/agent.sock (children: group lfs-children)
+Dec 09 07:38:07.497206 lfs-spike lfs-agent[31915]: parent page on http://0.0.0.0:8080/?key=…
+Dec 09 07:38:07.498549 lfs-spike systemd[1]: Stopping lfs-agent.service - Linux Family Safety agent (login spike)...
+Dec 09 07:38:07.499716 lfs-spike systemd[1]: lfs-agent.service: Deactivated successfully.
+Dec 09 07:38:07.499917 lfs-spike systemd[1]: Stopped lfs-agent.service - Linux Family Safety agent (login spike).
+Dec 09 07:38:07.501733 lfs-spike systemd[1]: Started lfs-agent.service - Linux Family Safety agent (login spike).
+Dec 09 07:38:07.513412 lfs-spike lfs-agent[31926]: lfs-agent listening on /run/lfs/agent.sock (children: group lfs-children)
+Dec 09 07:38:07.513652 lfs-spike lfs-agent[31926]: parent page on http://0.0.0.0:8080/?key=…
+Dec 09 07:38:13.812432 lfs-spike systemd[1]: Stopping lfs-agent.service - Linux Family Safety agent (login spike)...
+Dec 09 07:38:13.815936 lfs-spike systemd[1]: lfs-agent.service: Deactivated successfully.
+Dec 09 07:38:13.816142 lfs-spike systemd[1]: Stopped lfs-agent.service - Linux Family Safety agent (login spike).
+-- Boot f841581a66f24e1eaf8668bdcc77cf28 --
+Dec 09 07:38:29.935956 lfs-spike systemd[1]: Started lfs-agent.service - Linux Family Safety agent (login spike).
+Dec 09 07:38:29.952604 lfs-spike lfs-agent[6177]: lfs-agent listening on /run/lfs/agent.sock (children: group lfs-children)
+Dec 09 07:38:29.956306 lfs-spike lfs-agent[6177]: parent page on http://0.0.0.0:8080/?key=…
+Dec 09 07:44:44.605884 lfs-spike lfs-agent[6177]: kid is waiting for approval (gdm-password)
+Dec 09 07:49:44.633401 lfs-spike lfs-agent[6177]: kid stopped waiting
+Dec 09 07:56:36.628583 lfs-spike lfs-agent[6177]: kid is waiting for approval (gdm-password)
+Dec 09 07:56:41.676557 lfs-spike lfs-agent[6177]: approved kid: 15 min, 900s left
+Dec 09 07:58:31.253376 lfs-spike systemd[1]: Stopping lfs-agent.service - Linux Family Safety agent (login spike)...
+Dec 09 07:58:31.257690 lfs-spike systemd[1]: lfs-agent.service: Deactivated successfully.
+Dec 09 07:58:31.257877 lfs-spike systemd[1]: Stopped lfs-agent.service - Linux Family Safety agent (login spike).
+Dec 09 07:58:31.259872 lfs-spike systemd[1]: Started lfs-agent.service - Linux Family Safety agent (login spike).
+Dec 09 07:58:31.270802 lfs-spike lfs-agent[34931]: lfs-agent listening on /run/lfs/agent.sock (children: group lfs-children)
+Dec 09 07:58:31.270802 lfs-spike lfs-agent[34931]: parent page on http://0.0.0.0:8080/?key=…
+Dec 09 07:58:48.718785 lfs-spike lfs-agent[34931]: kid is waiting for approval (gdm-password)
+Dec 09 07:58:52.660773 lfs-spike lfs-agent[34931]: denied kid
+Dec 09 07:59:12.178985 lfs-spike lfs-agent[34931]: kid is waiting for approval (gdm-password)
+Dec 09 07:59:17.179439 lfs-spike lfs-agent[34931]: kid stopped waiting
+Dec 09 07:59:42.190099 lfs-spike lfs-agent[34931]: kid is waiting for approval (gdm-password)
+Dec 09 07:59:46.152367 lfs-spike lfs-agent[34931]: approved kid: 6 min, 360s left
+Dec 09 08:00:46.286463 lfs-spike lfs-agent[34931]: warning kid: 299s left
+Dec 09 08:00:46.291809 lfs-spike runuser[39914]: pam_unix(runuser:session): session opened for user kid(uid=1001) by (uid=0)
+Dec 09 08:00:46.336048 lfs-spike runuser[39914]: pam_unix(runuser:session): session closed for user kid
+Dec 09 08:04:46.362528 lfs-spike lfs-agent[34931]: warning kid: 59s left
+Dec 09 08:04:46.367789 lfs-spike runuser[45022]: pam_unix(runuser:session): session opened for user kid(uid=1001) by (uid=0)
+Dec 09 08:04:46.388007 lfs-spike runuser[45022]: pam_unix(runuser:session): session closed for user kid
+Dec 09 08:05:46.394780 lfs-spike lfs-agent[34931]: time is up for kid: locking
+Dec 09 08:05:46.402313 lfs-spike lfs-agent[34931]: "loginctl" "lock-session" "208" failed: Failed to issue method call: Session does not support lock screen.
+Dec 09 08:06:06.432347 lfs-spike lfs-agent[34931]: kid is waiting for approval (gdm-password)
+Dec 09 08:06:46.416356 lfs-spike lfs-agent[34931]: grace period over for kid: logging out
+Dec 09 08:06:46.437648 lfs-spike lfs-agent[34931]: kid stopped waiting
+Dec 09 08:07:44.158993 lfs-spike lfs-agent[34931]: kid is waiting for approval (gdm-password)
+Dec 09 08:07:48.104947 lfs-spike lfs-agent[34931]: approved kid: 6 min, 360s left
+Dec 09 08:08:48.439793 lfs-spike lfs-agent[34931]: warning kid: 299s left
+Dec 09 08:08:48.444865 lfs-spike runuser[51941]: pam_unix(runuser:session): session opened for user kid(uid=1001) by (uid=0)
+Dec 09 08:08:48.483918 lfs-spike runuser[51941]: pam_unix(runuser:session): session closed for user kid
+Dec 09 08:12:48.510320 lfs-spike lfs-agent[34931]: warning kid: 59s left
+Dec 09 08:12:48.515449 lfs-spike runuser[57065]: pam_unix(runuser:session): session opened for user kid(uid=1001) by (uid=0)
+Dec 09 08:12:48.535084 lfs-spike runuser[57065]: pam_unix(runuser:session): session closed for user kid
+Dec 09 08:13:48.541900 lfs-spike lfs-agent[34931]: time is up for kid: locking
+Dec 09 08:13:48.549211 lfs-spike lfs-agent[34931]: "loginctl" "lock-session" "312" failed: Failed to issue method call: Session does not support lock screen.
+Dec 09 08:14:03.002523 lfs-spike lfs-agent[34931]: kid is waiting for approval (gdm-password)
+Dec 09 08:14:07.047119 lfs-spike lfs-agent[34931]: approved kid: 15 min, 900s left
+Dec 09 08:15:35.423246 lfs-spike systemd[1]: Stopping lfs-agent.service - Linux Family Safety agent (login spike)...
+Dec 09 08:15:35.425162 lfs-spike systemd[1]: lfs-agent.service: Deactivated successfully.
+Dec 09 08:15:35.425441 lfs-spike systemd[1]: Stopped lfs-agent.service - Linux Family Safety agent (login spike).
+Dec 09 08:15:35.429213 lfs-spike systemd[1]: Started lfs-agent.service - Linux Family Safety agent (login spike).
+Dec 09 08:15:35.473734 lfs-spike lfs-agent[59557]: lfs-agent listening on /run/lfs/agent.sock (children: group lfs-children)
+Dec 09 08:15:35.474036 lfs-spike lfs-agent[59557]: parent page on http://0.0.0.0:8080/?key=…
+Dec 09 08:15:52.204846 lfs-spike lfs-agent[59557]: kid is waiting for approval (login)
+Dec 09 08:16:26.276213 lfs-spike lfs-agent[59557]: approved kid: 15 min, 900s left
+Dec 09 08:16:39.617207 lfs-spike systemd[1]: Stopping lfs-agent.service - Linux Family Safety agent (login spike)...
+Dec 09 08:16:39.619135 lfs-spike systemd[1]: lfs-agent.service: Deactivated successfully.
+Dec 09 08:16:39.619335 lfs-spike systemd[1]: Stopped lfs-agent.service - Linux Family Safety agent (login spike).
+Dec 09 08:16:39.620487 lfs-spike systemd[1]: Started lfs-agent.service - Linux Family Safety agent (login spike).
+Dec 09 08:16:39.637228 lfs-spike lfs-agent[61125]: lfs-agent listening on /run/lfs/agent.sock (children: group lfs-children)
+Dec 09 08:16:39.637228 lfs-spike lfs-agent[61125]: parent page on http://0.0.0.0:8080/?key=…
+Dec 09 08:16:45.993586 lfs-spike lfs-agent[61125]: kid is waiting for approval (login)
+Dec 09 08:17:43.999407 lfs-spike lfs-agent[61125]: kid stopped waiting
+Dec 09 08:22:05.615152 lfs-spike systemd[1]: Stopping lfs-agent.service - Linux Family Safety agent (login spike)...
+Dec 09 08:22:05.615602 lfs-spike systemd[1]: lfs-agent.service: Deactivated successfully.
+Dec 09 08:22:05.615785 lfs-spike systemd[1]: Stopped lfs-agent.service - Linux Family Safety agent (login spike).
+Dec 09 08:22:43.522168 lfs-spike systemd[1]: Started lfs-agent.service - Linux Family Safety agent (login spike).
+Dec 09 08:22:43.536106 lfs-spike lfs-agent[63383]: lfs-agent listening on /run/lfs/agent.sock (children: group lfs-children)
+Dec 09 08:22:43.536416 lfs-spike lfs-agent[63383]: parent page on http://0.0.0.0:8080/?key=…
+Dec 09 08:22:52.521052 lfs-spike systemd[1]: Stopping lfs-agent.service - Linux Family Safety agent (login spike)...
+Dec 09 08:22:52.523881 lfs-spike systemd[1]: lfs-agent.service: Deactivated successfully.
+Dec 09 08:22:52.524078 lfs-spike systemd[1]: Stopped lfs-agent.service - Linux Family Safety agent (login spike).
+-- Boot e87d4b263cf140ab842716e24d1ee414 --
+Dec 09 08:23:03.051413 lfs-spike systemd[1]: Started lfs-agent.service - Linux Family Safety agent (login spike).
+Dec 09 08:23:03.064971 lfs-spike lfs-agent[1575]: lfs-agent listening on /run/lfs/agent.sock (children: group lfs-children)
+Dec 09 08:23:03.064971 lfs-spike lfs-agent[1575]: parent page on http://0.0.0.0:8080/?key=…
+Dec 09 08:23:48.178756 lfs-spike lfs-agent[1575]: kid is waiting for approval (gdm-password)
+Dec 09 08:23:52.228040 lfs-spike lfs-agent[1575]: denied kid
