@@ -1,0 +1,139 @@
+# Linux Family Safety: design
+
+Status: draft, step 1 of the project plan. Comments and pull requests welcome.
+
+## 1. Goal
+
+Give Linux parents a simple, self-hosted way to decide **when and for how long** a child can use a computer.
+
+The first version does one thing well:
+
+1. The child enters their password at the Ubuntu login screen.
+2. Instead of opening the desktop, the computer shows *"Waiting for a parent to approve…"*.
+3. A parent gets a notification on their phone, Linux PC or a web page, and picks a time:
+   **15 min, 30 min, 1 hour, 2 hours, 3 hours, or custom**, or denies the request.
+4. The desktop opens. The child sees how much time is left and gets warnings at 5 minutes and 1 minute.
+5. When time runs out the session is locked, then logged out. Parents can add time at any point.
+
+Everything runs on the home network. No account and no cloud service is needed.
+
+### Non-goals for v1
+
+- Web filtering, app blocking, activity reports (good candidates for later).
+- Distros other than Ubuntu Desktop (should mostly work on other systemd + GDM distros, but untested).
+- Stopping a determined child with physical access who boots from a USB stick. We document how to raise the bar (firmware and GRUB passwords) but do not try to defeat it.
+
+## 2. Target platform
+
+- Child PC: **Ubuntu 26.04 LTS** (GNOME 50, Wayland only, GDM). Ubuntu 24.04 LTS as a secondary target.
+- Parent hub: any always-on Linux machine on the home network, `amd64` or `arm64`: a mini PC running Ubuntu Server/Desktop, a Raspberry Pi, a NAS that runs containers, or even the parent's own PC.
+- Parent clients: any modern browser. The web app is installable (PWA) on Android, iOS and Linux desktops.
+
+## 3. Components
+
+```
+ ┌──────────── Child PC (Ubuntu) ─────────────┐          ┌──── Parent hub (mini PC / Pi) ────┐
+ │                                            │          │                                   │
+ │  GDM ──PAM──► pam_lfs.so ──unix socket──┐  │          │  lfs-hub (Rust, axum, SQLite)     │
+ │                                         ▼  │  HTTPS   │   • REST + WebSocket API          │
+ │  logind ◄──D-Bus──  lfs-agent (root) ◄─────┼─(mTLS)──►│   • serves the parent web app     │
+ │                         ▲                  │          │   • sends push notifications      │
+ │  lfs-notify (user) ─────┘ time left,       │          │   • mDNS: _lfs._tcp               │
+ │                          warnings          │          └──────────────▲────────────────────┘
+ └────────────────────────────────────────────┘                         │ HTTPS
+                                                         Phone / Linux PC / browser (PWA)
+```
+
+All code is Rust, in one Cargo workspace:
+
+| Crate | Runs on | What it does |
+|---|---|---|
+| `lfs-proto` | shared | Message types and API definitions shared by agent and hub. |
+| `pam-lfs` | child | PAM module (`cdylib`). Asks the agent whether this user may log in, and waits for the answer while the login screen shows a message. |
+| `lfs-agent` | child | systemd service running as root. Talks to the hub, keeps the timers, warns, locks and ends sessions through logind. |
+| `lfs-notify` | child | Small helper started in the child's desktop session. Shows remaining time and warnings as GNOME notifications. Display only: enforcement never depends on it. |
+| `lfs-hub` | hub | Web server and database. Holds families, children, devices, requests and grants. Serves the parent web app. |
+
+Suggested libraries: `tokio`, `axum`, `sqlx` (SQLite), `zbus` (D-Bus/logind), `pamsm` (PAM module), `rustls`, `mdns-sd`, `serde`.
+
+The parent web app starts as server-rendered HTML (askama templates + htmx), so the whole project stays in Rust and is easy for newcomers. It can grow into a richer front end later if needed.
+
+## 4. Holding the login: the key decision
+
+Two options. Step 1's spike tests both on a real Ubuntu 26.04 VM.
+
+### Option A (preferred): PAM gate before the session starts
+
+Add `pam_lfs.so` to the **account** stack of the services a child can log in through (`gdm-password`, `login`, `sshd`). After the password is checked, the module:
+
+1. Skips users who are not managed children (parents and admins log in normally).
+2. If the child already has an active grant, returns success at once.
+3. Otherwise asks `lfs-agent` over `/run/lfs/agent.sock` to raise a request, then sends `PAM_TEXT_INFO` messages ("Waiting for a parent to approve…") and blocks until the agent answers *approved*, *denied* or *timed out*.
+
+Why preferred: the desktop never starts, so there is nothing for the child to get around. Text consoles and SSH are covered by the same module.
+
+Risks to check in the spike:
+- How long GDM tolerates a blocking PAM call, and whether it shows each info message.
+- Whether the GDM greeter lets the child cancel and retry cleanly.
+- Behaviour on the lock screen (GNOME's unlock also goes through `gdm-password`, so re-unlocking during a grant must not raise a new request).
+
+### Option B (fallback): lock overlay inside the session
+
+Let the session start, then `lfs-agent` immediately locks it through logind (`LockSession`) and keeps it locked until approval. Simpler to build but weaker: it depends on the GNOME lock screen and there is a short window before the lock.
+
+## 5. Enforcing time
+
+- Grants are stored by the agent with an end time measured against the **monotonic clock**, and checked against hub time, so changing the system clock does nothing.
+- At T-5 min and T-1 min: notification via `lfs-notify`; the parent app also shows it.
+- At T-0: logind `LockSession`, then `TerminateSession` after a grace period (default 60 s, configurable) so unsaved work can be saved if the parent extends time.
+- If the child logs out and back in during a grant, the remaining time carries over.
+- The agent, its config and socket are root-owned. The child account must be a standard (non-admin) user; the installer checks this.
+
+## 6. Hub, pairing and security
+
+- **Discovery:** the hub advertises `_lfs._tcp` over mDNS; the agent can also be given an address manually.
+- **Pairing:** a parent clicks *Add computer* in the web app and gets a 6-digit code (valid 10 minutes). On the child PC, an admin runs `sudo lfs-agent pair`, which finds the hub and asks for the code. They then exchange keys; the agent pins the hub's certificate and the hub issues the agent a client certificate. After that all traffic is mutual TLS.
+- **Parent login:** a passphrase per parent, plus optional pairing of each parent device as a trusted client. Sessions use secure, HTTP-only cookies.
+- **HTTPS on the LAN:** the hub creates its own local certificate authority on first run. Parent devices install the CA once (QR code in the setup page), which is also what makes the PWA and its notifications work.
+
+## 7. Notifications to parents
+
+- **In the web app:** live updates over WebSocket whenever it is open.
+- **Phone / desktop push:** Web Push needs a browser vendor's push service, so it is not purely local. v1 supports both, chosen by the parent:
+  - Web Push through the browser (easy, needs internet),
+  - a self-hosted **ntfy** server on the hub (fully local; ntfy apps exist for Android and iOS, and on Linux desktops).
+- Each notification has a deep link to the approval page with the time buttons.
+
+## 8. When the hub is unreachable
+
+Configurable per child:
+- **Offline code (default):** the parent app shows a rotating 6-digit code (TOTP shared with the agent at pairing). Typing it on the child PC grants a chosen amount of time.
+- **Default allowance:** grant N minutes automatically.
+- **Block:** no login until the hub is back.
+
+## 9. Repository layout (planned)
+
+```
+crates/
+  lfs-proto/
+  pam-lfs/
+  lfs-agent/
+  lfs-notify/
+  lfs-hub/
+web/            templates, static files for the parent app
+packaging/      debian/, systemd units, PAM config snippets
+docs/
+```
+
+## 10. Roadmap
+
+1. **Design and spike** (this document): prove Option A on Ubuntu 26.04.
+2. **First working version on the LAN:** login gate, approval with time choices, warnings, lock/logout, extend and deny.
+3. **Notifications and hardening:** push to phone and desktop, bypass review (TTY, recovery mode, clock, killing processes), offline modes.
+4. **Open source release:** `.deb` packages for agent and hub (amd64 and arm64), a PPA, a container image for the hub, install and contributor guides.
+
+## 11. Open questions
+
+- Project name: "Linux Family Safety" is a working title. A distinct name avoids confusion with Microsoft's product.
+- Should a child be able to *ask* for more time from the desktop (a button in `lfs-notify`)? Likely yes, in step 2.
+- Daily limits and schedules ("max 2 hours on school days, never after 21:00") on top of per-login approval: step 3 or later.
