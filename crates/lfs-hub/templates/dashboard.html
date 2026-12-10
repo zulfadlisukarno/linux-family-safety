@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="muted">Signed in as {{ me }}.</p>
+{% if !has_children || !has_computers %}
+<div class="card hint">
+  <p><b>Getting started</b></p>
+  <ol>
+    {% if !has_children %}<li><a href="/children">Add your children</a> with the user names they log in with.</li>{% endif %}
+    {% if !has_computers %}<li><a href="/computers">Add their computers</a> to connect them to this hub.</li>{% endif %}
+  </ol>
+</div>
+{% endif %}
+<div id="live" data-live="/live">
+{% include "live.html" %}
+</div>
+{% endblock %}

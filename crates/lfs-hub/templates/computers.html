@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Computers · Family Safety{% endblock %}
+{% block content %}
+<h1>Computers</h1>
+{% if let Some(e) = error %}<p class="error" role="alert">{{ e }}</p>{% endif %}
+{% if let Some(t) = new_token %}
+<div class="card hint" role="status">
+  <p><b>{{ new_name }}</b> was added. On that computer, give the agent this key. It is shown only once.</p>
+  <p><code class="token">{{ t }}</code></p>
+  <p class="muted">Connecting the agent comes with the next update; easier pairing with a short code will replace this key.</p>
+</div>
+{% endif %}
+{% if computers.is_empty() %}<p class="muted">No computers yet.</p>{% endif %}
+{% for c in computers %}
+<div class="card row">
+  <p><b>{{ c.name }}</b> <span class="muted">· {{ c.last_seen }}</span></p>
+  <form method="post" action="/computers/{{ c.id }}/delete"><button class="no small">Remove</button></form>
+</div>
+{% endfor %}
+<h2>Add a computer</h2>
+<form method="post" action="/computers" class="stack">
+  <label>Name <input name="name" maxlength="40" placeholder="Study PC" required></label>
+  <button class="ok">Add computer</button>
+</form>
+{% endblock %}

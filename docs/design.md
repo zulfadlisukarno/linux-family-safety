@@ -61,7 +61,9 @@ All code is Rust, in one Cargo workspace:
 
 Suggested libraries: `tokio`, `axum`, `sqlx` (SQLite), `zbus` (D-Bus/logind), `pamsm` (PAM module), `rustls`, `mdns-sd`, `serde`.
 
-The parent web app starts as server-rendered HTML (askama templates + htmx), so the whole project stays in Rust and is easy for newcomers. It can grow into a richer front end later if needed.
+The parent web app is server-rendered HTML (askama templates) with a few lines of plain JavaScript that refresh the dashboard, so the whole project stays in Rust and is easy for newcomers. No assets come from the internet. It can grow into a richer front end later if needed.
+
+Time belongs to the **child**, not the computer: the hub keeps one running grant per child, used on whichever computer they log in to. Computers wait for an answer with long polling (`GET …/requests/{id}?wait=25`). See [hub.md](hub.md).
 
 ## 4. Holding the login: the key decision
 
@@ -107,7 +109,7 @@ Let the session start, then `lfs-agent` immediately locks it through logind (`Lo
 
 ## 7. Notifications to parents
 
-- **In the web app:** live updates over WebSocket whenever it is open.
+- **In the web app:** the dashboard refreshes every 3 seconds while it is open.
 - **Phone / desktop push:** Web Push needs a browser vendor's push service, so it is not purely local. v1 supports both, chosen by the parent:
   - Web Push through the browser (easy, needs internet),
   - a self-hosted **ntfy** server on the hub (fully local; ntfy apps exist for Android and iOS, and on Linux desktops).

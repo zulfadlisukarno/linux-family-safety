@@ -1,0 +1,767 @@
+//! The parents' web app: server-rendered pages (askama templates) with a
+//! small script that refreshes the dashboard every few seconds.
+
+use crate::auth::{self, CurrentParent};
+use crate::util::{
+    format_duration, hash_passphrase, minutes_label, now, random_token, verify_passphrase,
+};
+use crate::{db, AppState, MAX_GRANT_MIN, TIME_CHOICES_MIN};
+use askama::Template;
+use axum::extract::{Path, Request, State};
+use axum::http::{header, HeaderValue, StatusCode};
+use axum::middleware::Next;
+use axum::response::{Html, IntoResponse, Redirect, Response};
+use axum::routing::{get, post};
+use axum::{Form, Router};
+use serde::Deserialize;
+
+pub fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/", get(dashboard))
+        .route("/live", get(live))
+        .route("/setup", get(setup_page).post(setup_submit))
+        .route("/login", get(login_page).post(login_submit))
+        .route("/logout", post(logout))
+        .route("/requests/{id}/approve", post(approve))
+        .route("/requests/{id}/deny", post(deny))
+        .route("/children/{id}/extend", post(extend))
+        .route("/children/{id}/end", post(end_now))
+        .route("/children", get(children_page).post(add_child))
+        .route("/children/{id}/delete", post(delete_child))
+        .route("/computers", get(computers_page).post(add_computer))
+        .route("/computers/{id}/delete", post(delete_computer))
+        .route("/parents", get(parents_page).post(add_parent))
+        .route("/account/passphrase", post(change_passphrase))
+        .route("/static/style.css", get(style))
+        .route("/static/app.js", get(script))
+}
+
+pub async fn security_headers(req: Request, next: Next) -> Response {
+    let mut res = next.run(req).await;
+    let h = res.headers_mut();
+    h.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(
+            "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
+        ),
+    );
+    h.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    h.insert(
+        header::REFERRER_POLICY, // Not "no-referrer": browsers then send `Origin: null`, which the
+        // same-origin check must refuse.
+        HeaderValue::from_static("same-origin"),
+    );
+    h.entry(header::CACHE_CONTROL)
+        .or_insert(HeaderValue::from_static("no-store"));
+    res
+}
+
+async fn style() -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, "text/css"),
+            (header::CACHE_CONTROL, "max-age=3600"),
+        ],
+        include_str!("../static/style.css"),
+    )
+        .into_response()
+}
+
+async fn script() -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, "text/javascript"),
+            (header::CACHE_CONTROL, "max-age=3600"),
+        ],
+        include_str!("../static/app.js"),
+    )
+        .into_response()
+}
+
+// ---------- errors and helpers ----------
+
+pub struct AppError(String);
+
+impl From<sqlx::Error> for AppError {
+    fn from(e: sqlx::Error) -> Self {
+        AppError(e.to_string())
+    }
+}
+
+impl From<askama::Error> for AppError {
+    fn from(e: askama::Error) -> Self {
+        AppError(e.to_string())
+    }
+}
+
+impl IntoResponse for AppError {
+    fn into_response(self) -> Response {
+        tracing::error!("web: {}", self.0);
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Something went wrong. Check the hub's log.",
+        )
+            .into_response()
+    }
+}
+
+type WebResult = Result<Response, AppError>;
+
+fn render<T: Template>(t: T) -> WebResult {
+    Ok(Html(t.render()?).into_response())
+}
+
+fn render_status<T: Template>(code: StatusCode, t: T) -> WebResult {
+    Ok((code, Html(t.render()?)).into_response())
+}
+
+fn back(to: &str) -> WebResult {
+    Ok(Redirect::to(to).into_response())
+}
+
+fn clean_name(s: &str) -> Option<String> {
+    let s = s.trim();
+    let n = s.chars().count();
+    ((1..=40).contains(&n) && !s.chars().any(char::is_control)).then(|| s.to_owned())
+}
+
+fn valid_login_name(s: &str) -> bool {
+    (1..=32).contains(&s.len())
+        && s.chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
+}
+
+fn check_passphrase(p: &str, again: &str) -> Result<(), &'static str> {
+    if p != again {
+        Err("The two passphrases don't match.")
+    } else if p.chars().count() < 8 {
+        Err("Use a passphrase of at least 8 characters.")
+    } else if p.len() > 200 {
+        Err("That passphrase is too long.")
+    } else {
+        Ok(())
+    }
+}
+
+fn parse_minutes(minutes: Option<&str>, custom: Option<&str>) -> Option<u32> {
+    let m = minutes.filter(|m| !m.is_empty()).or(custom)?;
+    m.trim()
+        .parse()
+        .ok()
+        .filter(|m| (1..=MAX_GRANT_MIN).contains(m))
+}
+
+// ---------- dashboard ----------
+
+pub struct Choice {
+    pub minutes: u32,
+    pub label: String,
+}
+
+pub struct PendingView {
+    pub id: i64,
+    pub child_name: String,
+    pub device_name: String,
+    pub waiting: String,
+}
+
+pub struct GrantView {
+    pub child_id: i64,
+    pub child_name: String,
+    pub left: String,
+}
+
+#[derive(Template)]
+#[template(path = "dashboard.html")]
+struct DashboardPage {
+    me: String,
+    nav: &'static str,
+    pending: Vec<PendingView>,
+    grants: Vec<GrantView>,
+    choices: Vec<Choice>,
+    max_minutes: u32,
+    has_children: bool,
+    has_computers: bool,
+}
+
+#[derive(Template)]
+#[template(path = "live.html")]
+struct LiveFragment {
+    pending: Vec<PendingView>,
+    grants: Vec<GrantView>,
+    choices: Vec<Choice>,
+    max_minutes: u32,
+}
+
+async fn live_data(st: &AppState) -> Result<(Vec<PendingView>, Vec<GrantView>), AppError> {
+    let t = now();
+    // One card per child: if a child waits on two computers, show the oldest.
+    let mut seen = std::collections::HashSet::new();
+    let pending = db::pending(&st.db)
+        .await?
+        .into_iter()
+        .filter(|p| seen.insert(p.child_id))
+        .map(|p| PendingView {
+            id: p.id,
+            child_name: p.child_name,
+            device_name: p.device_name,
+            waiting: format_duration(t - p.created_at),
+        })
+        .collect();
+    let grants = db::active_grants(&st.db)
+        .await?
+        .into_iter()
+        .map(|g| GrantView {
+            child_id: g.child_id,
+            child_name: g.child_name,
+            left: format_duration(g.until - t),
+        })
+        .collect();
+    Ok((pending, grants))
+}
+
+fn choices() -> Vec<Choice> {
+    TIME_CHOICES_MIN
+        .iter()
+        .map(|&m| Choice {
+            minutes: m,
+            label: minutes_label(m),
+        })
+        .collect()
+}
+
+async fn dashboard(State(st): State<AppState>, CurrentParent(me): CurrentParent) -> WebResult {
+    let (pending, grants) = live_data(&st).await?;
+    render(DashboardPage {
+        me: me.display_name,
+        nav: "home",
+        pending,
+        grants,
+        choices: choices(),
+        max_minutes: MAX_GRANT_MIN,
+        has_children: !db::children(&st.db).await?.is_empty(),
+        has_computers: !db::devices(&st.db).await?.is_empty(),
+    })
+}
+
+async fn live(State(st): State<AppState>, _me: CurrentParent) -> WebResult {
+    let (pending, grants) = live_data(&st).await?;
+    render(LiveFragment {
+        pending,
+        grants,
+        choices: choices(),
+        max_minutes: MAX_GRANT_MIN,
+    })
+}
+
+#[derive(Deserialize)]
+struct TimeForm {
+    minutes: Option<String>,
+    custom: Option<String>,
+}
+
+async fn approve(
+    State(st): State<AppState>,
+    CurrentParent(me): CurrentParent,
+    Path(id): Path<i64>,
+    Form(f): Form<TimeForm>,
+) -> WebResult {
+    let Some(minutes) = parse_minutes(f.minutes.as_deref(), f.custom.as_deref()) else {
+        return back("/");
+    };
+    // If another parent already answered, don't add time twice.
+    if let Some(r) = db::request(&st.db, id).await? {
+        if r.status == "pending" {
+            db::approve(&st.db, r.child_id, minutes, me.id).await?;
+            tracing::info!("{} approved {minutes} min (request {id})", me.username);
+            st.notify();
+        }
+    }
+    back("/")
+}
+
+async fn deny(
+    State(st): State<AppState>,
+    CurrentParent(me): CurrentParent,
+    Path(id): Path<i64>,
+) -> WebResult {
+    if let Some(r) = db::request(&st.db, id).await? {
+        if r.status == "pending" {
+            db::deny(&st.db, r.child_id, me.id).await?;
+            tracing::info!("{} said not now (request {id})", me.username);
+            st.notify();
+        }
+    }
+    back("/")
+}
+
+async fn extend(
+    State(st): State<AppState>,
+    CurrentParent(me): CurrentParent,
+    Path(child_id): Path<i64>,
+    Form(f): Form<TimeForm>,
+) -> WebResult {
+    if let Some(minutes) = parse_minutes(f.minutes.as_deref(), f.custom.as_deref()) {
+        if db::remaining(&st.db, child_id).await?.is_some() {
+            db::approve(&st.db, child_id, minutes, me.id).await?;
+            st.notify();
+        }
+    }
+    back("/")
+}
+
+async fn end_now(
+    State(st): State<AppState>,
+    CurrentParent(me): CurrentParent,
+    Path(child_id): Path<i64>,
+) -> WebResult {
+    db::end_now(&st.db, child_id, me.id).await?;
+    tracing::info!("{} ended time for child {child_id}", me.username);
+    st.notify();
+    back("/")
+}
+
+// ---------- first run and sign-in ----------
+
+#[derive(Template)]
+#[template(path = "setup.html")]
+struct SetupPage {
+    me: String,
+    nav: &'static str,
+    error: Option<String>,
+    username: String,
+    display_name: String,
+}
+
+#[derive(Deserialize)]
+struct SetupForm {
+    code: String,
+    username: String,
+    display_name: String,
+    passphrase: String,
+    passphrase2: String,
+}
+
+async fn setup_page(State(st): State<AppState>) -> WebResult {
+    if db::parent_count(&st.db).await? > 0 {
+        return back("/login");
+    }
+    render(SetupPage {
+        me: String::new(),
+        nav: "",
+        error: None,
+        username: String::new(),
+        display_name: String::new(),
+    })
+}
+
+async fn setup_submit(State(st): State<AppState>, Form(f): Form<SetupForm>) -> WebResult {
+    if db::parent_count(&st.db).await? > 0 {
+        return back("/login");
+    }
+    let page = |error: &str| SetupPage {
+        me: String::new(),
+        nav: "",
+        error: Some(error.to_owned()),
+        username: f.username.clone(),
+        display_name: f.display_name.clone(),
+    };
+    let expected = db::get_setting(&st.db, "setup_code").await?;
+    if st.throttle.locked("setup") {
+        return render_status(
+            StatusCode::TOO_MANY_REQUESTS,
+            page("Too many wrong codes. Wait 5 minutes."),
+        );
+    }
+    if expected.as_deref().map(str::trim) != Some(f.code.trim()) {
+        st.throttle.failed("setup");
+        return render_status(StatusCode::BAD_REQUEST, page("That setup code is not right. It is in the hub's log and was shown by the installer."));
+    }
+    let username = f.username.trim().to_lowercase();
+    if !valid_login_name(&username) {
+        return render_status(
+            StatusCode::BAD_REQUEST,
+            page("Use lowercase letters, digits, - or _ for the user name."),
+        );
+    }
+    let Some(display_name) = clean_name(&f.display_name) else {
+        return render_status(
+            StatusCode::BAD_REQUEST,
+            page("Enter a name of up to 40 characters."),
+        );
+    };
+    if let Err(e) = check_passphrase(&f.passphrase, &f.passphrase2) {
+        return render_status(StatusCode::BAD_REQUEST, page(e));
+    }
+    let hash = hash_passphrase(&f.passphrase).map_err(AppError)?;
+    let id = db::add_parent(&st.db, &username, &display_name, &hash).await?;
+    db::set_setting(&st.db, "setup_code", None).await?;
+    if let Some(file) = &st.setup_code_file {
+        let _ = std::fs::remove_file(file);
+    }
+    st.throttle.succeeded("setup");
+    tracing::info!("first parent {username} created");
+    sign_in(&st, id).await
+}
+
+async fn sign_in(st: &AppState, parent_id: i64) -> WebResult {
+    let token = random_token(32);
+    db::create_session(&st.db, parent_id, &token).await?;
+    Ok((
+        [(header::SET_COOKIE, auth::session_cookie(&token))],
+        Redirect::to("/"),
+    )
+        .into_response())
+}
+
+#[derive(Template)]
+#[template(path = "login.html")]
+struct LoginPage {
+    me: String,
+    nav: &'static str,
+    error: Option<String>,
+    username: String,
+}
+
+#[derive(Deserialize)]
+struct LoginForm {
+    username: String,
+    passphrase: String,
+}
+
+async fn login_page(State(st): State<AppState>) -> WebResult {
+    if db::parent_count(&st.db).await? == 0 {
+        return back("/setup");
+    }
+    render(LoginPage {
+        me: String::new(),
+        nav: "",
+        error: None,
+        username: String::new(),
+    })
+}
+
+async fn login_submit(State(st): State<AppState>, Form(f): Form<LoginForm>) -> WebResult {
+    let username = f.username.trim().to_lowercase();
+    let fail = |msg: &str, code| {
+        render_status(
+            code,
+            LoginPage {
+                me: String::new(),
+                nav: "",
+                error: Some(msg.to_owned()),
+                username: username.clone(),
+            },
+        )
+    };
+    if st.throttle.locked(&username) {
+        return fail(
+            "Too many wrong passphrases. Wait 5 minutes and try again.",
+            StatusCode::TOO_MANY_REQUESTS,
+        );
+    }
+    let parent = db::parent_by_username(&st.db, &username).await?;
+    match parent {
+        Some(p) if verify_passphrase(&f.passphrase, &p.pass_hash) => {
+            st.throttle.succeeded(&username);
+            sign_in(&st, p.id).await
+        }
+        _ => {
+            st.throttle.failed(&username);
+            fail("Wrong user name or passphrase.", StatusCode::UNAUTHORIZED)
+        }
+    }
+}
+
+async fn logout(State(st): State<AppState>, headers: axum::http::HeaderMap) -> WebResult {
+    if let Some(t) = auth::session_token(&headers) {
+        db::delete_session(&st.db, &t).await?;
+    }
+    Ok((
+        [(header::SET_COOKIE, auth::clear_cookie())],
+        Redirect::to("/login"),
+    )
+        .into_response())
+}
+
+// ---------- children ----------
+
+pub struct ChildView {
+    pub id: i64,
+    pub username: String,
+    pub display_name: String,
+}
+
+#[derive(Template)]
+#[template(path = "children.html")]
+struct ChildrenPage {
+    me: String,
+    nav: &'static str,
+    error: Option<String>,
+    children: Vec<ChildView>,
+}
+
+async fn children_view(
+    st: &AppState,
+    me: String,
+    error: Option<String>,
+) -> Result<ChildrenPage, AppError> {
+    let children = db::children(&st.db)
+        .await?
+        .into_iter()
+        .map(|c| ChildView {
+            id: c.id,
+            username: c.username,
+            display_name: c.display_name,
+        })
+        .collect();
+    Ok(ChildrenPage {
+        me,
+        nav: "children",
+        error,
+        children,
+    })
+}
+
+async fn children_page(State(st): State<AppState>, CurrentParent(me): CurrentParent) -> WebResult {
+    render(children_view(&st, me.display_name, None).await?)
+}
+
+#[derive(Deserialize)]
+struct ChildForm {
+    username: String,
+    display_name: String,
+}
+
+async fn add_child(
+    State(st): State<AppState>,
+    CurrentParent(me): CurrentParent,
+    Form(f): Form<ChildForm>,
+) -> WebResult {
+    let username = f.username.trim().to_owned();
+    let err = if !lfs_proto::is_valid_username(&username) {
+        Some("The computer user name must be lowercase letters, digits, - or _, as on the child's computer.")
+    } else if clean_name(&f.display_name).is_none() {
+        Some("Enter a name of up to 40 characters.")
+    } else if db::child_by_username(&st.db, &username).await?.is_some() {
+        Some("A child with that user name is already here.")
+    } else {
+        None
+    };
+    if let Some(e) = err {
+        return render_status(
+            StatusCode::BAD_REQUEST,
+            children_view(&st, me.display_name, Some(e.into())).await?,
+        );
+    }
+    db::add_child(
+        &st.db,
+        &username,
+        &clean_name(&f.display_name).unwrap_or_default(),
+    )
+    .await?;
+    back("/children")
+}
+
+async fn delete_child(
+    State(st): State<AppState>,
+    _me: CurrentParent,
+    Path(id): Path<i64>,
+) -> WebResult {
+    db::delete_child(&st.db, id).await?;
+    st.notify();
+    back("/children")
+}
+
+// ---------- computers ----------
+
+pub struct ComputerView {
+    pub id: i64,
+    pub name: String,
+    pub last_seen: String,
+}
+
+#[derive(Template)]
+#[template(path = "computers.html")]
+struct ComputersPage {
+    me: String,
+    nav: &'static str,
+    error: Option<String>,
+    computers: Vec<ComputerView>,
+    new_token: Option<String>,
+    new_name: String,
+}
+
+async fn computers_view(st: &AppState, me: String) -> Result<ComputersPage, AppError> {
+    let t = now();
+    let computers = db::devices(&st.db)
+        .await?
+        .into_iter()
+        .map(|d| ComputerView {
+            id: d.id,
+            name: d.name,
+            last_seen: match d.last_seen {
+                Some(s) if t - s < 90 => "online".into(),
+                Some(s) => format!("last seen {} ago", format_duration(t - s)),
+                None => "not connected yet".into(),
+            },
+        })
+        .collect();
+    Ok(ComputersPage {
+        me,
+        nav: "computers",
+        error: None,
+        computers,
+        new_token: None,
+        new_name: String::new(),
+    })
+}
+
+async fn computers_page(State(st): State<AppState>, CurrentParent(me): CurrentParent) -> WebResult {
+    render(computers_view(&st, me.display_name).await?)
+}
+
+#[derive(Deserialize)]
+struct ComputerForm {
+    name: String,
+}
+
+async fn add_computer(
+    State(st): State<AppState>,
+    CurrentParent(me): CurrentParent,
+    Form(f): Form<ComputerForm>,
+) -> WebResult {
+    let mut page = computers_view(&st, me.display_name).await?;
+    let Some(name) = clean_name(&f.name) else {
+        page.error = Some("Enter a name of up to 40 characters, like \"Study PC\".".into());
+        return render_status(StatusCode::BAD_REQUEST, page);
+    };
+    if page.computers.iter().any(|c| c.name == name) {
+        page.error = Some("A computer with that name is already here.".into());
+        return render_status(StatusCode::BAD_REQUEST, page);
+    }
+    let token = random_token(24);
+    db::add_device(&st.db, &name, &token).await?;
+    let mut page = computers_view(&st, page.me).await?;
+    page.new_token = Some(token);
+    page.new_name = name;
+    render(page)
+}
+
+async fn delete_computer(
+    State(st): State<AppState>,
+    _me: CurrentParent,
+    Path(id): Path<i64>,
+) -> WebResult {
+    db::delete_device(&st.db, id).await?;
+    st.notify();
+    back("/computers")
+}
+
+// ---------- parents ----------
+
+pub struct ParentView {
+    pub username: String,
+    pub display_name: String,
+}
+
+#[derive(Template)]
+#[template(path = "parents.html")]
+struct ParentsPage {
+    me: String,
+    nav: &'static str,
+    error: Option<String>,
+    notice: Option<String>,
+    parents: Vec<ParentView>,
+}
+
+async fn parents_view(st: &AppState, me: String) -> Result<ParentsPage, AppError> {
+    let parents = db::parents(&st.db)
+        .await?
+        .into_iter()
+        .map(|p| ParentView {
+            username: p.username,
+            display_name: p.display_name,
+        })
+        .collect();
+    Ok(ParentsPage {
+        me,
+        nav: "parents",
+        error: None,
+        notice: None,
+        parents,
+    })
+}
+
+async fn parents_page(State(st): State<AppState>, CurrentParent(me): CurrentParent) -> WebResult {
+    render(parents_view(&st, me.display_name).await?)
+}
+
+#[derive(Deserialize)]
+struct ParentForm {
+    username: String,
+    display_name: String,
+    passphrase: String,
+    passphrase2: String,
+}
+
+async fn add_parent(
+    State(st): State<AppState>,
+    CurrentParent(me): CurrentParent,
+    Form(f): Form<ParentForm>,
+) -> WebResult {
+    let mut page = parents_view(&st, me.display_name).await?;
+    let username = f.username.trim().to_lowercase();
+    let err = if !valid_login_name(&username) {
+        Some("Use lowercase letters, digits, - or _ for the user name.")
+    } else if clean_name(&f.display_name).is_none() {
+        Some("Enter a name of up to 40 characters.")
+    } else if db::parent_by_username(&st.db, &username).await?.is_some() {
+        Some("That user name is taken.")
+    } else {
+        check_passphrase(&f.passphrase, &f.passphrase2).err()
+    };
+    if let Some(e) = err {
+        page.error = Some(e.into());
+        return render_status(StatusCode::BAD_REQUEST, page);
+    }
+    let hash = hash_passphrase(&f.passphrase).map_err(AppError)?;
+    db::add_parent(
+        &st.db,
+        &username,
+        &clean_name(&f.display_name).unwrap_or_default(),
+        &hash,
+    )
+    .await?;
+    back("/parents")
+}
+
+#[derive(Deserialize)]
+struct PassphraseForm {
+    current: String,
+    passphrase: String,
+    passphrase2: String,
+}
+
+async fn change_passphrase(
+    State(st): State<AppState>,
+    CurrentParent(me): CurrentParent,
+    Form(f): Form<PassphraseForm>,
+) -> WebResult {
+    let mut page = parents_view(&st, me.display_name.clone()).await?;
+    if !verify_passphrase(&f.current, &me.pass_hash) {
+        page.error = Some("Your current passphrase is not right.".into());
+        return render_status(StatusCode::BAD_REQUEST, page);
+    }
+    if let Err(e) = check_passphrase(&f.passphrase, &f.passphrase2) {
+        page.error = Some(e.into());
+        return render_status(StatusCode::BAD_REQUEST, page);
+    }
+    let hash = hash_passphrase(&f.passphrase).map_err(AppError)?;
+    db::set_parent_passphrase(&st.db, me.id, &hash).await?;
+    // That logged out every session, this one included: sign in again here.
+    sign_in(&st, me.id).await
+}

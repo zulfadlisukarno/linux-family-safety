@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Parents · Family Safety{% endblock %}
+{% block content %}
+<h1>Parents</h1>
+{% if let Some(e) = error %}<p class="error" role="alert">{{ e }}</p>{% endif %}
+{% if let Some(n) = notice %}<p class="notice" role="status">{{ n }}</p>{% endif %}
+{% for p in parents %}
+<div class="card row"><p><b>{{ p.display_name }}</b> <span class="muted">· {{ p.username }}</span></p></div>
+{% endfor %}
+<h2>Add a parent</h2>
+<form method="post" action="/parents" class="stack">
+  <label>Name <input name="display_name" maxlength="40" required></label>
+  <label>User name <input name="username" autocapitalize="none" pattern="[a-z0-9_-]+" maxlength="32" required></label>
+  <label>Passphrase <input name="passphrase" type="password" autocomplete="new-password" minlength="8" required></label>
+  <label>Passphrase again <input name="passphrase2" type="password" autocomplete="new-password" minlength="8" required></label>
+  <button class="ok">Add parent</button>
+</form>
+<h2>Change your passphrase</h2>
+<form method="post" action="/account/passphrase" class="stack">
+  <label>Current passphrase <input name="current" type="password" autocomplete="current-password" required></label>
+  <label>New passphrase <input name="passphrase" type="password" autocomplete="new-password" minlength="8" required></label>
+  <label>New passphrase again <input name="passphrase2" type="password" autocomplete="new-password" minlength="8" required></label>
+  <button>Change passphrase</button>
+</form>
+<p class="muted">Changing it signs you out on your other devices.</p>
+{% endblock %}

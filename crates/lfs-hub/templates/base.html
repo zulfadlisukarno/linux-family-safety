@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Family Safety{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header>
+  <a class="brand" href="/">Family Safety</a>
+  {% if !me.is_empty() %}
+  <nav>
+    <a href="/" {% if nav == "home" %}aria-current="page"{% endif %}>Home</a>
+    <a href="/children" {% if nav == "children" %}aria-current="page"{% endif %}>Children</a>
+    <a href="/computers" {% if nav == "computers" %}aria-current="page"{% endif %}>Computers</a>
+    <a href="/parents" {% if nav == "parents" %}aria-current="page"{% endif %}>Parents</a>
+    <form method="post" action="/logout" class="inline"><button class="link">Sign out</button></form>
+  </nav>
+  {% endif %}
+</header>
+<main>
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>
