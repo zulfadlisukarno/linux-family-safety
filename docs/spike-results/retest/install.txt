@@ -1,0 +1,39 @@
+==> Installing files from /home/parent/lfs/target/release
+==> Setting up the child account
+==> Creating the parent key
+==> Adding the module to login services
+    gdm-password: done
+    gdm-fingerprint: done
+    gdm-smartcard: done
+    gdm-autologin: done
+    login: done
+==> Starting the agent
+
+Done. Open this on your phone or another computer on the same network:
+
+    http://192.168.122.229:8080/?key=…
+
+Then log out and sign in as 'kid'. Follow docs/spike-login-gate.md for the tests.
+rc=0
+== gdm-password
+6:account requisite pam_unix.so # added by linux-family-safety spike
+7:account required pam_lfs.so # added by linux-family-safety spike
+8:@include common-account
+== login
+94:account requisite pam_unix.so # added by linux-family-safety spike
+95:account required pam_lfs.so timeout=55 # added by linux-family-safety spike
+96:@include common-account
+== gdm-fingerprint
+6:account requisite pam_unix.so # added by linux-family-safety spike
+7:account required pam_lfs.so # added by linux-family-safety spike
+8:@include common-account
+== gdm-smartcard
+8:account requisite pam_unix.so # added by linux-family-safety spike
+9:account required pam_lfs.so # added by linux-family-safety spike
+10:@include common-account
+== gdm-autologin
+7:account requisite pam_unix.so # added by linux-family-safety spike
+8:account required pam_lfs.so # added by linux-family-safety spike
+9:@include common-account
+moved-lines left: 0
+active

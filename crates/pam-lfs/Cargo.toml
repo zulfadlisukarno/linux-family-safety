@@ -1,0 +1,15 @@
+[package]
+name = "pam-lfs"
+description = "PAM module that holds a child's login until a parent approves"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "pam_lfs"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+lfs-proto = { path = "../lfs-proto" }
+pamsm = { version = "0.5", features = ["libpam"] }

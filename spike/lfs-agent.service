@@ -1,0 +1,16 @@
+[Unit]
+Description=Linux Family Safety agent (login spike)
+Documentation=https://github.com/zulfadlisukarno/linux-family-safety
+# Be ready before the login screen appears.
+Before=display-manager.service systemd-user-sessions.service
+After=network.target
+
+[Service]
+ExecStart=/usr/local/sbin/lfs-agent run --listen 0.0.0.0:8080 --key-file /etc/lfs/parent.key
+RuntimeDirectory=lfs
+RuntimeDirectoryPreserve=yes
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target

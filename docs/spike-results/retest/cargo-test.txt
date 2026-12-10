@@ -1,0 +1,12 @@
+   Compiling pam-lfs v0.0.1 (/home/parent/lfs/crates/pam-lfs)
+    Finished `release` profile [optimized] target(s) in 2.71s
+     Running unittests src/main.rs (target/release/deps/lfs_agent-7339d44f43fd859a)
+test state::tests::extending_rearms_warnings ... ok
+test state::tests::short_grant_only_sends_last_warning ... ok
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/release/deps/lfs_proto-68d6a4d0e05e45db)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/release/deps/pam_lfs-22212e82690c99ff)
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.50s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

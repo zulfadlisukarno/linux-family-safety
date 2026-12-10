@@ -1,0 +1,70 @@
+Dec 09 23:49:35.081989 lfs-spike lfs-agent[4796]: lfs-agent listening on /run/lfs/agent.sock (children: group lfs-children)
+Dec 09 23:49:35.081989 lfs-spike lfs-agent[4796]: parent page on http://0.0.0.0:8080/?key=…
+Dec 09 23:50:01.224666 lfs-spike gdm-password][4907]: gkr-pam: unable to locate daemon control file
+Dec 09 23:50:01.224673 lfs-spike gdm-password][4907]: gkr-pam: stashed password to try later in open session
+Dec 09 23:50:01.237418 lfs-spike gdm-password][4907]: pam_unix(gdm-password:session): session opened for user parent(uid=1000) by parent(uid=0)
+Dec 09 23:50:01.452904 lfs-spike gdm-password][4907]: gkr-pam: unlocked login keyring
+Dec 09 23:50:04.492272 lfs-spike gdm3[1672]: Gdm: Child process -1744 was already dead.
+Dec 09 23:50:15.800636 lfs-spike gdm-password][4907]: pam_unix(gdm-password:session): session closed for user parent
+Dec 09 23:50:15.844697 lfs-spike gdm3[1672]: Gdm: Freeing conversation 'gdm-password' with active job
+Dec 09 23:50:28.838564 lfs-spike gdm-password][7378]: gkr-pam: unable to locate daemon control file
+Dec 09 23:50:28.838573 lfs-spike gdm-password][7378]: gkr-pam: stashed password to try later in open session
+Dec 09 23:50:28.842521 lfs-spike lfs-agent[4796]: kid is waiting for approval (gdm-password)
+Dec 09 23:54:59.865821 lfs-spike lfs-agent[4796]: kid stopped waiting
+Dec 09 23:56:27.792020 lfs-spike gdm-password][7544]: gkr-pam: unable to locate daemon control file
+Dec 09 23:56:27.792027 lfs-spike gdm-password][7544]: gkr-pam: stashed password to try later in open session
+Dec 09 23:56:27.795400 lfs-spike lfs-agent[4796]: kid is waiting for approval (gdm-password)
+Dec 09 23:56:31.741778 lfs-spike lfs-agent[4796]: approved kid: 15 min, 900s left
+Dec 09 23:56:31.742221 lfs-spike gdm-password][7544]: pam_lfs(gdm-password:account): kid allowed, 899s left
+Dec 09 23:56:31.754987 lfs-spike gdm-password][7544]: pam_unix(gdm-password:session): session opened for user kid(uid=1001) by kid(uid=0)
+Dec 09 23:56:31.992932 lfs-spike gdm-password][7544]: gkr-pam: unlocked login keyring
+Dec 09 23:56:36.387338 lfs-spike gdm3[1672]: Gdm: Child process -6540 was already dead.
+Dec 09 23:56:53.562127 lfs-spike gdm-password][7544]: pam_unix(gdm-password:session): session closed for user kid
+Dec 09 23:56:53.572632 lfs-spike gdm3[1672]: Gdm: Freeing conversation 'gdm-password' with active job
+Dec 09 23:56:55.638757 lfs-spike lfs-agent[4796]: revoked kid
+Dec 09 23:56:56.122082 lfs-spike lfs-agent[4796]: time is up for kid: locking
+Dec 09 23:57:10.416254 lfs-spike gdm-password][10575]: gkr-pam: unable to locate daemon control file
+Dec 09 23:57:10.416263 lfs-spike gdm-password][10575]: gkr-pam: stashed password to try later in open session
+Dec 09 23:57:10.419274 lfs-spike lfs-agent[4796]: kid is waiting for approval (gdm-password)
+Dec 09 23:57:14.456254 lfs-spike lfs-agent[4796]: denied kid
+Dec 09 23:57:39.821584 lfs-spike gdm-password][10671]: gkr-pam: unable to locate daemon control file
+Dec 09 23:57:39.821591 lfs-spike gdm-password][10671]: gkr-pam: stashed password to try later in open session
+Dec 09 23:57:39.827251 lfs-spike lfs-agent[4796]: kid is waiting for approval (gdm-password)
+Dec 09 23:57:43.778433 lfs-spike lfs-agent[4796]: approved kid: 6 min, 360s left
+Dec 09 23:57:43.779082 lfs-spike gdm-password][10671]: pam_lfs(gdm-password:account): kid allowed, 359s left
+Dec 09 23:57:43.787262 lfs-spike gdm-password][10671]: pam_unix(gdm-password:session): session opened for user kid(uid=1001) by kid(uid=0)
+Dec 09 23:57:43.974113 lfs-spike gdm-password][10671]: gkr-pam: unlocked login keyring
+Dec 09 23:57:48.877977 lfs-spike gdm3[1672]: Gdm: Child process -9721 was already dead.
+Dec 09 23:58:44.136333 lfs-spike lfs-agent[4796]: warning kid: 299s left
+Dec 10 00:02:44.208223 lfs-spike lfs-agent[4796]: warning kid: 59s left
+Dec 10 00:03:44.235932 lfs-spike lfs-agent[4796]: time is up for kid: locking
+Dec 10 00:04:44.265325 lfs-spike lfs-agent[4796]: grace period over for kid: logging out
+Dec 10 00:04:44.270482 lfs-spike gdm-password][10671]: pam_unix(gdm-password:session): session closed for user kid
+Dec 10 00:32:12.183957 lfs-spike systemd[1]: Started getty@tty3.service - Getty on tty3.
+Dec 10 00:32:30.770796 lfs-spike lfs-agent[4796]: kid is waiting for approval (login)
+Dec 10 00:33:08.658699 lfs-spike lfs-agent[4796]: approved kid: 15 min, 900s left
+Dec 10 00:33:08.658740 lfs-spike login[16384]: pam_lfs(login:account): kid allowed, 899s left
+Dec 10 00:33:08.915549 lfs-spike login[16384]: pam_unix(login:session): session opened for user kid(uid=1001) by kid(uid=0)
+Dec 10 00:33:24.581270 lfs-spike login[16384]: pam_unix(login:session): session closed for user kid
+Dec 10 00:33:24.599103 lfs-spike systemd[1]: getty@tty3.service: Deactivated successfully.
+Dec 10 00:33:24.623416 lfs-spike systemd[1]: getty@tty3.service: Scheduled restart job, restart counter is at 1.
+Dec 10 00:33:24.624669 lfs-spike systemd[1]: Started getty@tty3.service - Getty on tty3.
+Dec 10 00:33:26.908244 lfs-spike lfs-agent[4796]: revoked kid
+Dec 10 00:33:26.914519 lfs-spike sudo[17085]: parent :  PWD=/home/parent ; USER=root ; COMMAND=/usr/bin/systemctl is-active getty@tty3
+Dec 10 00:33:26.939154 lfs-spike lfs-agent[4796]: time is up for kid: locking
+Dec 10 00:33:32.295016 lfs-spike lfs-agent[4796]: kid is waiting for approval (login)
+Dec 10 00:34:27.635943 lfs-spike login[16964]: Permission denied
+Dec 10 00:34:28.302460 lfs-spike lfs-agent[4796]: kid stopped waiting
+Dec 10 00:34:30.096841 lfs-spike systemd[1]: getty@tty3.service: Deactivated successfully.
+Dec 10 00:34:30.133913 lfs-spike systemd[1]: getty@tty3.service: Scheduled restart job, restart counter is at 2.
+Dec 10 00:34:30.135183 lfs-spike systemd[1]: Started getty@tty3.service - Getty on tty3.
+Dec 10 00:35:13.220460 lfs-spike gdm-password][17731]: gkr-pam: unable to locate daemon control file
+Dec 10 00:35:13.220469 lfs-spike gdm-password][17731]: gkr-pam: stashed password to try later in open session
+Dec 10 00:35:13.223210 lfs-spike gdm-password][17731]: pam_lfs(gdm-password:account): agent unavailable for kid: Connection refused (os error 111)
+Dec 10 00:35:20.217030 lfs-spike gdm-password][17856]: gkr-pam: unable to locate daemon control file
+Dec 10 00:35:20.217092 lfs-spike gdm-password][17856]: gkr-pam: stashed password to try later in open session
+Dec 10 00:35:20.228358 lfs-spike gdm-password][17856]: pam_unix(gdm-password:session): session opened for user parent(uid=1000) by parent(uid=0)
+Dec 10 00:35:20.449364 lfs-spike gdm-password][17856]: gkr-pam: unlocked login keyring
+Dec 10 00:35:23.681051 lfs-spike gdm3[1672]: Gdm: Child process -15386 was already dead.
+Dec 10 00:35:28.793636 lfs-spike lfs-agent[19186]: lfs-agent listening on /run/lfs/agent.sock (children: group lfs-children)
+Dec 10 00:35:28.793636 lfs-spike lfs-agent[19186]: parent page on http://0.0.0.0:8080/?key=…

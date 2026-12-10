@@ -1,6 +1,11 @@
 # Linux Family Safety: design
 
-Status: draft, step 1 of the project plan. Comments and pull requests welcome.
+Status: agreed for step 1 (2026-12-09). Comments and pull requests welcome.
+
+**Decisions so far**
+- Hold the login with the PAM gate (Option A in section 4). Option B stays only as a fallback if the spike finds a blocker.
+- Keep "Linux Family Safety" as the project name.
+- Children can ask for more time from the desktop (step 2).
 
 ## 1. Goal
 
@@ -60,15 +65,19 @@ The parent web app starts as server-rendered HTML (askama templates + htmx), so 
 
 ## 4. Holding the login: the key decision
 
-Two options. Step 1's spike tests both on a real Ubuntu 26.04 VM.
+Two options were considered; Option A is chosen. Step 1's spike proves it on a real Ubuntu 26.04 VM (see [spike-login-gate.md](spike-login-gate.md)).
 
-### Option A (preferred): PAM gate before the session starts
+### Option A (chosen): PAM gate before the session starts
 
 Add `pam_lfs.so` to the **account** stack of the services a child can log in through (`gdm-password`, `login`, `sshd`). After the password is checked, the module:
 
 1. Skips users who are not managed children (parents and admins log in normally).
 2. If the child already has an active grant, returns success at once.
 3. Otherwise asks `lfs-agent` over `/run/lfs/agent.sock` to raise a request, then sends `PAM_TEXT_INFO` messages ("Waiting for a parent to approve…") and blocks until the agent answers *approved*, *denied* or *timed out*.
+
+The line goes **before** `@include common-account`, with `pam_unix` account checks just ahead of it. On Ubuntu desktops `common-account` ends with `account sufficient pam_localuser.so`, which ends the stack for every local user, so a line after the include is never reached (found in the spike).
+
+How long to wait is bounded by the login programs, not by us: the GNOME login screen goes idle and drops the login after **5 minutes**, and text-console `login` after **60 seconds** (`LOGIN_TIMEOUT`). The module stops just before each (270 s and 55 s) and tells the child that no parent answered.
 
 Why preferred: the desktop never starts, so there is nothing for the child to get around. Text consoles and SSH are covered by the same module.
 
@@ -128,12 +137,12 @@ docs/
 ## 10. Roadmap
 
 1. **Design and spike** (this document): prove Option A on Ubuntu 26.04.
-2. **First working version on the LAN:** login gate, approval with time choices, warnings, lock/logout, extend and deny.
+2. **First working version on the LAN:** login gate, approval with time choices, warnings, lock/logout, extend and deny, and an *Ask for more time* button for the child in `lfs-notify`.
 3. **Notifications and hardening:** push to phone and desktop, bypass review (TTY, recovery mode, clock, killing processes), offline modes.
 4. **Open source release:** `.deb` packages for agent and hub (amd64 and arm64), a PPA, a container image for the hub, install and contributor guides.
 
 ## 11. Open questions
 
-- Project name: "Linux Family Safety" is a working title. A distinct name avoids confusion with Microsoft's product.
-- Should a child be able to *ask* for more time from the desktop (a button in `lfs-notify`)? Likely yes, in step 2.
+- After a refusal at the login screen (parent said no, or no answer), GDM replaces our message after 1.5 to 3 seconds with its own *"Sorry, password authentication didn't work"* (spike finding 7). Children will read that as a wrong password. To investigate in step 2: hold the conversation a few seconds after the message, try a different PAM return code, or show the outcome another way.
+
 - Daily limits and schedules ("max 2 hours on school days, never after 21:00") on top of per-login approval: step 3 or later.
