@@ -203,10 +203,13 @@ pub fn gate(cfg: &Config, login: &LoginInfo, is_child: io::Result<bool>, ui: &dy
                     io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
                 ) =>
             {
-                ui.info(&format!(
-                    "Still waiting for a parent to approve… ({})",
-                    format_waited(started.elapsed())
-                ));
+                // At the deadline the loop says "no answer" next; skip the extra line.
+                if started.elapsed() < cfg.timeout {
+                    ui.info(&format!(
+                        "Still waiting for a parent to approve… ({})",
+                        format_waited(started.elapsed())
+                    ));
+                }
             }
             Err(e) => return unavailable(&e.to_string()),
         }

@@ -96,8 +96,13 @@ pub fn warn(user: &str, secs_left: u64) {
 /// Lock every session of the user. Unlocking goes through PAM again,
 /// so the child has to ask a parent for more time.
 pub fn lock(user: &str) {
+    let sessions = sessions(user);
+    if sessions.is_empty() {
+        eprintln!("time is up for {user} (not logged in)");
+        return;
+    }
     eprintln!("time is up for {user}: locking");
-    for s in sessions(user) {
+    for s in sessions {
         run(Command::new("loginctl").args(["lock-session", &s]));
     }
 }

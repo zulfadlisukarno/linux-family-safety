@@ -143,4 +143,6 @@ docs/
 
 ## 11. Open questions
 
+- After a refusal at the login screen (parent said no, or no answer), GDM replaces our message after 1.5 to 3 seconds with its own *"Sorry, password authentication didn't work"* (spike finding 7). Children will read that as a wrong password. To investigate in step 2: hold the conversation a few seconds after the message, try a different PAM return code, or show the outcome another way.
+
 - Daily limits and schedules ("max 2 hours on school days, never after 21:00") on top of per-login approval: step 3 or later.
