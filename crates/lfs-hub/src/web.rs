@@ -3,7 +3,8 @@
 
 use crate::auth::{self, CurrentParent};
 use crate::util::{
-    format_duration, hash_passphrase, minutes_label, now, random_token, verify_passphrase,
+    format_duration, hash_passphrase, minutes_label, now, random_digits, random_token,
+    verify_passphrase,
 };
 use crate::{db, AppState, MAX_GRANT_MIN, TIME_CHOICES_MIN};
 use askama::Template;
@@ -30,6 +31,7 @@ pub fn routes() -> Router<AppState> {
         .route("/children/{id}/delete", post(delete_child))
         .route("/computers", get(computers_page).post(add_computer))
         .route("/computers/{id}/delete", post(delete_computer))
+        .route("/computers/pairing/cancel", post(cancel_pairing))
         .route("/parents", get(parents_page).post(add_parent))
         .route("/account/passphrase", post(change_passphrase))
         .route("/static/style.css", get(style))
@@ -581,7 +583,14 @@ async fn delete_child(
 pub struct ComputerView {
     pub id: i64,
     pub name: String,
+    pub hostname: String,
     pub last_seen: String,
+}
+
+pub struct PairView {
+    pub name: String,
+    pub code: String,
+    pub minutes_left: i64,
 }
 
 #[derive(Template)]
@@ -591,8 +600,8 @@ struct ComputersPage {
     nav: &'static str,
     error: Option<String>,
     computers: Vec<ComputerView>,
-    new_token: Option<String>,
-    new_name: String,
+    pairing: Option<PairView>,
+    fingerprint: String,
 }
 
 async fn computers_view(st: &AppState, me: String) -> Result<ComputersPage, AppError> {
@@ -603,6 +612,7 @@ async fn computers_view(st: &AppState, me: String) -> Result<ComputersPage, AppE
         .map(|d| ComputerView {
             id: d.id,
             name: d.name,
+            hostname: d.hostname.unwrap_or_default(),
             last_seen: match d.last_seen {
                 Some(s) if t - s < 90 => "online".into(),
                 Some(s) => format!("last seen {} ago", format_duration(t - s)),
@@ -610,13 +620,18 @@ async fn computers_view(st: &AppState, me: String) -> Result<ComputersPage, AppE
             },
         })
         .collect();
+    let pairing = db::active_pair_code(&st.db).await?.map(|c| PairView {
+        name: c.name,
+        code: format!("{} {}", &c.code[..3], &c.code[3..]),
+        minutes_left: ((c.expires_at - t) + 59) / 60,
+    });
     Ok(ComputersPage {
         me,
         nav: "computers",
         error: None,
         computers,
-        new_token: None,
-        new_name: String::new(),
+        pairing,
+        fingerprint: lfs_net::short_fingerprint(&st.ca_fingerprint),
     })
 }
 
@@ -643,12 +658,13 @@ async fn add_computer(
         page.error = Some("A computer with that name is already here.".into());
         return render_status(StatusCode::BAD_REQUEST, page);
     }
-    let token = random_token(24);
-    db::add_device(&st.db, &name, &token).await?;
-    let mut page = computers_view(&st, page.me).await?;
-    page.new_token = Some(token);
-    page.new_name = name;
-    render(page)
+    db::create_pair_code(&st.db, &name, &random_digits(6), me.id).await?;
+    back("/computers")
+}
+
+async fn cancel_pairing(State(st): State<AppState>, _me: CurrentParent) -> WebResult {
+    db::delete_pair_codes(&st.db).await?;
+    back("/computers")
 }
 
 async fn delete_computer(
@@ -659,6 +675,28 @@ async fn delete_computer(
     db::delete_device(&st.db, id).await?;
     st.notify();
     back("/computers")
+}
+
+// ---------- certificate help (plain HTTP) ----------
+
+#[derive(Template)]
+#[template(path = "certificate.html")]
+struct CertificatePage {
+    me: String,
+    nav: &'static str,
+    https_url: String,
+}
+
+pub fn certificate_help(host: &str, https_port: u16) -> Response {
+    let page = CertificatePage {
+        me: String::new(),
+        nav: "",
+        https_url: format!("https://{host}:{https_port}/"),
+    };
+    match page.render() {
+        Ok(h) => Html(h).into_response(),
+        Err(e) => AppError::from(e).into_response(),
+    }
 }
 
 // ---------- parents ----------

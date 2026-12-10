@@ -35,26 +35,32 @@ systemctl enable lfs-hub.service >/dev/null
 systemctl restart lfs-hub.service
 
 if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
-  ufw allow 8080/tcp >/dev/null && echo "==> Opened port 8080 in the firewall"
+  ufw allow 8443/tcp >/dev/null && ufw allow 8080/tcp >/dev/null && ufw allow 5353/udp >/dev/null \
+    && echo "==> Opened ports 8443, 8080 and 5353/udp in the firewall"
 fi
 
 # Wait for the hub to start and, on first run, write its setup code.
-code_file=/var/lib/private/lfs-hub/setup-code
+state=/var/lib/private/lfs-hub
+code_file=$state/setup-code
 for _ in $(seq 1 20); do
   systemctl is-active --quiet lfs-hub.service && break
   sleep 0.5
 done
 sleep 1
 ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
-url="http://${ip:-THIS-MACHINE}:8080"
-echo
-if [[ -s "$code_file" ]]; then
-  echo "Hub is running. On your phone or computer, open:"
-  echo
-  echo "    $url/setup"
-  echo
-  echo "and enter the setup code:  $(cat "$code_file")"
-else
-  echo "Hub is running at $url"
-  systemctl is-active --quiet lfs-hub.service || echo "But it is not active: see 'journalctl -u lfs-hub'."
+host="${ip:-THIS-MACHINE}"
+fp=""
+if [[ -s "$state/ca.crt" ]] && command -v openssl >/dev/null; then
+  fp="$(openssl x509 -in "$state/ca.crt" -outform der | sha256sum | cut -c1-12 | tr a-f A-F | sed 's/..../& /g; s/ $//')"
 fi
+echo
+systemctl is-active --quiet lfs-hub.service || { echo "The hub did not start: see 'journalctl -u lfs-hub'."; exit 1; }
+echo "Hub is running."
+echo
+echo "1. On each parent's phone or computer, open  http://$host:8080/  and install the hub certificate."
+if [[ -s "$code_file" ]]; then
+  echo "2. Then open  https://$host:8443/setup  and enter the setup code:  $(cat "$code_file")"
+else
+  echo "2. Then open  https://$host:8443/"
+fi
+[[ -n "$fp" ]] && echo "   The hub's fingerprint is $fp."

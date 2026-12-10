@@ -1,13 +1,16 @@
 //! Unix socket server, timer thread and the shared agent state.
 
+use crate::hub::{self, HubLink, HubReply};
 use crate::state::{Action, State};
 use crate::{enforce, web, Options};
+use lfs_net::client::HubClient;
 use lfs_proto::{read_line, write_line, Reply, Request};
 use std::fs;
 use std::io::{self, BufReader};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -17,16 +20,23 @@ pub struct Agent {
     changed: Condvar,
     group: String,
     wait: Duration,
+    hub: Option<Arc<HubLink>>,
 }
 
 impl Agent {
-    pub fn new(group: String, wait: Duration, grace: Duration) -> Self {
+    pub fn new(group: String, wait: Duration, grace: Duration, hub: Option<Arc<HubLink>>) -> Self {
         Self {
             state: Mutex::new(State::new(grace)),
             changed: Condvar::new(),
             group,
             wait,
+            hub,
         }
+    }
+
+    /// Wake logins that are waiting, after the state changed.
+    pub fn notify(&self) {
+        self.changed.notify_all();
     }
 
     pub fn lock(&self) -> MutexGuard<'_, State> {
@@ -81,14 +91,14 @@ impl Agent {
 
     /// Handle a login: answer straight away, or wait for a parent while
     /// the PAM module shows the waiting message.
-    fn login(&self, user: &str, service: &str, out: &mut UnixStream) -> io::Result<()> {
+    fn login(self: &Arc<Self>, user: &str, service: &str, out: &mut UnixStream) -> io::Result<()> {
         let managed = lfs_proto::is_valid_username(user)
             && lfs_proto::is_member(user, &self.group).unwrap_or(true);
         if !managed {
             return write_line(out, &Reply::Unmanaged);
         }
         let now = Instant::now();
-        let mut st = self.lock();
+        let st = self.lock();
         if let Some(left) = st.remaining(user, now) {
             return write_line(
                 out,
@@ -97,18 +107,67 @@ impl Agent {
                 },
             );
         }
+        drop(st);
+
+        // Ask the hub first, if this computer is paired.
+        let mut message = "Waiting for a parent to approve…".to_owned();
+        let mut hub_wait: Option<(HubClient, i64)> = None;
+        if let Some(client) = self.hub.as_ref().and_then(|h| h.client()) {
+            let link = self.hub.as_ref().expect("checked above");
+            match link.login(&client, user, service) {
+                Ok(HubReply::Granted { remaining_secs }) => {
+                    let left = Duration::from_secs(remaining_secs.max(1) as u64);
+                    self.lock().set_hub_grant(user, left, Instant::now());
+                    return write_line(
+                        out,
+                        &Reply::Granted {
+                            remaining_secs: left.as_secs(),
+                        },
+                    );
+                }
+                Ok(HubReply::UnknownChild) => {
+                    return write_line(
+                        out,
+                        &Reply::Denied {
+                            message: "Ask a parent to add you in Family Safety first.".into(),
+                        },
+                    );
+                }
+                Ok(HubReply::Pending { request_id }) => hub_wait = Some((client, request_id)),
+                Ok(HubReply::Denied) => {
+                    return write_line(
+                        out,
+                        &Reply::Denied {
+                            message: "A parent said not now.".into(),
+                        },
+                    );
+                }
+                Ok(other) => eprintln!("unexpected answer from the hub: {other:?}"),
+                Err(_) => {
+                    message =
+                        "Can't reach the Family Safety hub. A parent can approve on this computer."
+                            .into();
+                }
+            }
+        }
+
+        let mut st = self.lock();
         let denials = st.denial_count(user);
         st.add_waiter(user, service, now);
         drop(st);
         eprintln!("{user} is waiting for approval ({service})");
+        let stop_hub = Arc::new(AtomicBool::new(false));
+        if let Some((client, id)) = &hub_wait {
+            hub::wait_for_answer(
+                Arc::clone(self),
+                client.clone(),
+                user.to_owned(),
+                *id,
+                stop_hub.clone(),
+            );
+        }
 
-        let res = write_line(
-            out,
-            &Reply::Pending {
-                message: "Waiting for a parent to approve…".into(),
-            },
-        )
-        .and_then(|()| {
+        let res = write_line(out, &Reply::Pending { message }).and_then(|()| {
             let deadline = now + self.wait;
             let mut st = self.lock();
             let reply = loop {
@@ -142,11 +201,17 @@ impl Agent {
             drop(st);
             write_line(out, &reply)
         });
+        stop_hub.store(true, Ordering::Relaxed);
+        if let Some((client, id)) = hub_wait {
+            // If the login ended without an answer, take the request off the
+            // parents' screen now. Harmless if it was already answered.
+            hub::cancel_request(client, id);
+        }
         self.lock().remove_waiter(user);
         res
     }
 
-    fn handle(&self, stream: UnixStream) -> io::Result<()> {
+    fn handle(self: &Arc<Self>, stream: UnixStream) -> io::Result<()> {
         stream.set_read_timeout(Some(Duration::from_secs(5)))?;
         let mut out = stream.try_clone()?;
         let Some(req) = read_line::<_, Request>(&mut BufReader::new(stream))? else {
@@ -204,7 +269,17 @@ fn bind_socket(path: &str) -> io::Result<UnixListener> {
 }
 
 pub fn run(opts: Options) -> io::Result<()> {
-    let agent = Arc::new(Agent::new(opts.group.clone(), opts.wait, opts.grace));
+    let link = Arc::new(HubLink::new(opts.config.clone().into()));
+    let agent = Arc::new(Agent::new(
+        opts.group.clone(),
+        opts.wait,
+        opts.grace,
+        Some(link.clone()),
+    ));
+    {
+        let (a, l) = (agent.clone(), link);
+        thread::spawn(move || hub::sync_loop(a, l));
+    }
     let listener = bind_socket(&opts.socket)?;
     eprintln!(
         "lfs-agent listening on {} (children: group {})",

@@ -5,7 +5,9 @@
 
 pub mod api;
 pub mod auth;
+pub mod certs;
 pub mod db;
+pub mod pair;
 pub mod util;
 pub mod web;
 
@@ -26,15 +28,22 @@ pub struct AppState {
     pub throttle: Arc<auth::Throttle>,
     /// Where to write the first-run setup code, if anywhere.
     pub setup_code_file: Option<std::path::PathBuf>,
+    /// The hub's CA certificate (DER) and its SHA-256 fingerprint.
+    pub ca_der: Arc<Vec<u8>>,
+    pub ca_fingerprint: String,
+    pub pairings: Arc<pair::Sessions>,
 }
 
 impl AppState {
-    pub fn new(db: db::Db) -> Self {
+    pub fn new(db: db::Db, ca_der: Vec<u8>) -> Self {
         Self {
             db,
             changed: Arc::new(watch::channel(0).0),
             throttle: Arc::new(auth::Throttle::default()),
             setup_code_file: None,
+            ca_fingerprint: lfs_net::fingerprint(&ca_der),
+            ca_der: Arc::new(ca_der),
+            pairings: Arc::new(pair::Sessions::default()),
         }
     }
 
@@ -47,6 +56,7 @@ pub fn app(state: AppState) -> Router {
     Router::new()
         .merge(web::routes())
         .nest("/api/v1/device", api::routes())
+        .nest("/api/v1/pair", pair::routes())
         .layer(axum::middleware::from_fn(auth::same_origin))
         .layer(axum::middleware::from_fn(web::security_headers))
         .with_state(state)
@@ -83,6 +93,67 @@ fn write_private(path: &std::path::Path, contents: &str) -> std::io::Result<()> 
         .mode(0o600)
         .open(path)?;
     writeln!(f, "{contents}")
+}
+
+/// The plain-HTTP site on port 8080: lets parents download the CA
+/// certificate before their browser trusts the hub, and sends everything
+/// else to HTTPS.
+pub fn http_app(state: AppState, https_port: u16) -> Router {
+    use axum::extract::Request;
+    use axum::http::header;
+    use axum::response::{IntoResponse, Redirect};
+    use axum::routing::get;
+    Router::new()
+        .route(
+            "/ca.crt",
+            get(
+                |axum::extract::State(st): axum::extract::State<AppState>| async move {
+                    (
+                        [
+                            (header::CONTENT_TYPE, "application/x-x509-ca-cert"),
+                            (
+                                header::CONTENT_DISPOSITION,
+                                "attachment; filename=\"family-safety-hub.crt\"",
+                            ),
+                        ],
+                        st.ca_der.as_ref().clone(),
+                    )
+                },
+            ),
+        )
+        .fallback(move |req: Request| async move {
+            let host = req
+                .headers()
+                .get(header::HOST)
+                .and_then(|h| h.to_str().ok())
+                .map(|h| {
+                    h.rsplit_once(':')
+                        .map(|(h, _)| h)
+                        .unwrap_or(h)
+                        .trim_start_matches('[')
+                        .trim_end_matches(']')
+                })
+                .filter(|h| {
+                    !h.is_empty()
+                        && h.chars()
+                            .all(|c| c.is_ascii_alphanumeric() || ".-:".contains(c))
+                })
+                .unwrap_or("localhost")
+                .to_owned();
+            let host = if host.contains(':') {
+                format!("[{host}]")
+            } else {
+                host
+            };
+            if req.uri().path() == "/" {
+                web::certificate_help(&host, https_port).into_response()
+            } else {
+                Redirect::temporary(&format!("https://{host}:{https_port}{}", req.uri().path()))
+                    .into_response()
+            }
+        })
+        .layer(axum::middleware::from_fn(web::security_headers))
+        .with_state(state)
 }
 
 /// Background housekeeping: drop requests whose computer went away.

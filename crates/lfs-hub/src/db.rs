@@ -48,6 +48,7 @@ pub struct Device {
     pub id: i64,
     pub name: String,
     pub last_seen: Option<i64>,
+    pub hostname: Option<String>,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -220,7 +221,7 @@ pub async fn delete_child(db: &Db, id: i64) -> DbResult<()> {
 // ---------- devices ----------
 
 pub async fn devices(db: &Db) -> DbResult<Vec<Device>> {
-    sqlx::query_as("SELECT id, name, last_seen FROM devices ORDER BY name")
+    sqlx::query_as("SELECT id, name, last_seen, hostname FROM devices ORDER BY name")
         .fetch_all(db)
         .await
 }
@@ -246,7 +247,7 @@ pub async fn delete_device(db: &Db, id: i64) -> DbResult<()> {
 /// Look up a computer by its token, and note that it was seen.
 pub async fn device_for_token(db: &Db, token: &str) -> DbResult<Option<Device>> {
     let d: Option<Device> =
-        sqlx::query_as("SELECT id, name, last_seen FROM devices WHERE token_hash = ?")
+        sqlx::query_as("SELECT id, name, last_seen, hostname FROM devices WHERE token_hash = ?")
             .bind(hash_token(token))
             .fetch_optional(db)
             .await?;
@@ -258,6 +259,101 @@ pub async fn device_for_token(db: &Db, token: &str) -> DbResult<Option<Device>> 
             .await?;
     }
     Ok(d)
+}
+
+// ---------- pairing ----------
+
+/// How long a pairing code works.
+pub const PAIR_CODE_SECS: i64 = 10 * 60;
+/// Wrong tries before a pairing code stops working.
+pub const PAIR_MAX_ATTEMPTS: i64 = 5;
+
+#[derive(Debug, Clone, FromRow)]
+pub struct PairCode {
+    pub id: i64,
+    pub name: String,
+    pub code: String,
+    pub expires_at: i64,
+    pub attempts: i64,
+}
+
+/// Create a pairing code for a computer called `name`, replacing any other.
+pub async fn create_pair_code(db: &Db, name: &str, code: &str, parent_id: i64) -> DbResult<()> {
+    let mut tx = db.begin().await?;
+    sqlx::query("DELETE FROM pair_codes")
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("INSERT INTO pair_codes (name, code, created_by, expires_at) VALUES (?, ?, ?, ?)")
+        .bind(name)
+        .bind(code)
+        .bind(parent_id)
+        .bind(now() + PAIR_CODE_SECS)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await
+}
+
+/// The code that is waiting to be used, if it is still valid.
+pub async fn active_pair_code(db: &Db) -> DbResult<Option<PairCode>> {
+    sqlx::query_as(
+        "SELECT id, name, code, expires_at, attempts FROM pair_codes WHERE expires_at > ? AND attempts < ? ORDER BY id DESC LIMIT 1",
+    )
+    .bind(now())
+    .bind(PAIR_MAX_ATTEMPTS)
+    .fetch_optional(db)
+    .await
+}
+
+/// Count a pairing attempt against the code.
+pub async fn count_pair_attempt(db: &Db, id: i64) -> DbResult<()> {
+    sqlx::query("UPDATE pair_codes SET attempts = attempts + 1 WHERE id = ?")
+        .bind(id)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+pub async fn delete_pair_codes(db: &Db) -> DbResult<()> {
+    sqlx::query("DELETE FROM pair_codes").execute(db).await?;
+    Ok(())
+}
+
+/// Finish pairing: use up the code and add the computer. Returns the
+/// computer's name, or None if the code was used or cancelled meanwhile.
+pub async fn complete_pairing(
+    db: &Db,
+    code_id: i64,
+    hostname: &str,
+    token: &str,
+) -> DbResult<Option<String>> {
+    let mut tx = db.begin().await?;
+    let name: Option<String> = sqlx::query_scalar("SELECT name FROM pair_codes WHERE id = ?")
+        .bind(code_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let Some(mut name) = name else {
+        return Ok(None);
+    };
+    sqlx::query("DELETE FROM pair_codes WHERE id = ?")
+        .bind(code_id)
+        .execute(&mut *tx)
+        .await?;
+    let taken: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM devices WHERE name = ?")
+        .bind(&name)
+        .fetch_one(&mut *tx)
+        .await?;
+    if taken > 0 {
+        name = format!("{name} ({hostname})");
+    }
+    sqlx::query("INSERT INTO devices (name, token_hash, created_at, hostname) VALUES (?, ?, ?, ?)")
+        .bind(&name)
+        .bind(hash_token(token))
+        .bind(now())
+        .bind(hostname)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(Some(name))
 }
 
 // ---------- grants ----------
@@ -474,6 +570,58 @@ mod tests {
             .unwrap();
         assert_eq!(expire_stale(&db).await.unwrap(), 1);
         assert_eq!(request(&db, r).await.unwrap().unwrap().status, "expired");
+    }
+
+    #[tokio::test]
+    async fn pair_codes() {
+        let (db, p, _c, _d) = setup().await;
+        create_pair_code(&db, "Lounge PC", "111111", p)
+            .await
+            .unwrap();
+        create_pair_code(&db, "Study PC", "222222", p)
+            .await
+            .unwrap();
+        let code = active_pair_code(&db).await.unwrap().unwrap();
+        assert_eq!(
+            (code.name.as_str(), code.code.as_str()),
+            ("Study PC", "222222"),
+            "newest replaces older"
+        );
+        for _ in 0..PAIR_MAX_ATTEMPTS {
+            count_pair_attempt(&db, code.id).await.unwrap();
+        }
+        assert!(
+            active_pair_code(&db).await.unwrap().is_none(),
+            "too many tries"
+        );
+        create_pair_code(&db, "Study PC", "333333", p)
+            .await
+            .unwrap();
+        let code = active_pair_code(&db).await.unwrap().unwrap();
+        let name = complete_pairing(&db, code.id, "kidpc", "secret")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            name, "Study PC (kidpc)",
+            "name already used by the test computer"
+        );
+        assert!(
+            complete_pairing(&db, code.id, "kidpc", "x")
+                .await
+                .unwrap()
+                .is_none(),
+            "code is used up"
+        );
+        assert_eq!(
+            device_for_token(&db, "secret")
+                .await
+                .unwrap()
+                .unwrap()
+                .hostname
+                .as_deref(),
+            Some("kidpc")
+        );
     }
 
     #[tokio::test]
