@@ -1,0 +1,32 @@
+:root { color-scheme: light dark; --ok: #1a7f37; --no: #cf222e; --line: #d0d7de; --muted: #57606a; --card: transparent; }
+@media (prefers-color-scheme: dark) { :root { --line: #3d444d; --muted: #9198a1; } }
+* { box-sizing: border-box; }
+body { font-family: system-ui, sans-serif; margin: 0; line-height: 1.45; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .75rem 1rem; border-bottom: 1px solid var(--line); }
+.brand { font-weight: 700; text-decoration: none; color: inherit; font-size: 1.1rem; }
+nav { display: flex; flex-wrap: wrap; gap: .25rem .9rem; align-items: center; }
+nav a { color: inherit; text-decoration: none; }
+nav a[aria-current="page"] { font-weight: 700; text-decoration: underline; }
+main { max-width: 40rem; margin: 0 auto; padding: 0 1rem 3rem; }
+h1 { font-size: 1.5rem; } h2 { font-size: 1.15rem; margin-top: 1.75rem; }
+.muted { color: var(--muted); }
+.card { border: 1px solid var(--line); border-radius: 12px; padding: .75rem 1rem; margin: .75rem 0; }
+.card p { margin: .25rem 0 .5rem; }
+.card.waiting { border-color: var(--ok); border-width: 2px; }
+.card.hint { border-style: dashed; }
+.card.row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.card.row p { margin: 0; }
+.buttons { display: flex; flex-wrap: wrap; gap: .4rem; margin: .4rem 0; align-items: center; }
+button { font: inherit; padding: .55rem .9rem; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
+button.ok { background: var(--ok); border-color: var(--ok); color: #fff; }
+button.no { background: var(--no); border-color: var(--no); color: #fff; }
+button.small { padding: .3rem .6rem; font-size: .9rem; }
+button.link { border: 0; padding: 0; text-decoration: underline; background: none; }
+form.inline { display: inline; }
+input { font: inherit; padding: .5rem; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; }
+.buttons input { width: 7rem; }
+.stack { display: grid; gap: .8rem; max-width: 24rem; }
+.stack label { display: grid; gap: .25rem; }
+.error { color: var(--no); font-weight: 600; }
+.notice { color: var(--ok); font-weight: 600; }
+code.token { font-size: 1.05rem; word-break: break-all; user-select: all; }

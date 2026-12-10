@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Children · Family Safety{% endblock %}
+{% block content %}
+<h1>Children</h1>
+{% if let Some(e) = error %}<p class="error" role="alert">{{ e }}</p>{% endif %}
+{% if children.is_empty() %}<p class="muted">No children yet.</p>{% endif %}
+{% for c in children %}
+<div class="card row">
+  <p><b>{{ c.display_name }}</b> <span class="muted">· logs in as <code>{{ c.username }}</code></span></p>
+  <form method="post" action="/children/{{ c.id }}/delete"><button class="no small">Remove</button></form>
+</div>
+{% endfor %}
+<h2>Add a child</h2>
+<form method="post" action="/children" class="stack">
+  <label>Name <input name="display_name" maxlength="40" required></label>
+  <label>User name on their computer <input name="username" autocapitalize="none" pattern="[a-z_][a-z0-9_-]*" maxlength="32" required></label>
+  <p class="muted">The same user name on every computer they use. Their account must also be in the <code>lfs-children</code> group on that computer.</p>
+  <button class="ok">Add child</button>
+</form>
+{% endblock %}

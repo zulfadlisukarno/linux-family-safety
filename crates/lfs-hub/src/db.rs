@@ -1,0 +1,503 @@
+//! Database access and the rules for requests and grants.
+
+use crate::util::{hash_token, now};
+use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
+use sqlx::{FromRow, SqlitePool};
+use std::str::FromStr;
+
+pub type Db = SqlitePool;
+pub type DbResult<T> = Result<T, sqlx::Error>;
+
+/// How long a parent session lasts.
+pub const SESSION_SECS: i64 = 30 * 24 * 3600;
+/// A request whose computer stopped asking for this long is dropped.
+pub const REQUEST_STALE_SECS: i64 = 45;
+
+pub async fn open(url: &str) -> DbResult<Db> {
+    let opts = SqliteConnectOptions::from_str(url)?
+        .create_if_missing(true)
+        .foreign_keys(true)
+        .journal_mode(sqlx::sqlite::SqliteJournalMode::Wal);
+    // In-memory databases exist per connection, so tests use a single one.
+    let max = if url.contains(":memory:") { 1 } else { 5 };
+    let pool = SqlitePoolOptions::new()
+        .max_connections(max)
+        .connect_with(opts)
+        .await?;
+    sqlx::migrate!("./migrations").run(&pool).await?;
+    Ok(pool)
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct Parent {
+    pub id: i64,
+    pub username: String,
+    pub display_name: String,
+    pub pass_hash: String,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct Child {
+    pub id: i64,
+    pub username: String,
+    pub display_name: String,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct Device {
+    pub id: i64,
+    pub name: String,
+    pub last_seen: Option<i64>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct PendingRequest {
+    pub id: i64,
+    pub child_id: i64,
+    pub child_name: String,
+    pub device_name: String,
+    pub service: String,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct ActiveGrant {
+    pub child_id: i64,
+    pub child_name: String,
+    pub username: String,
+    pub until: i64,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct RequestRow {
+    pub id: i64,
+    pub child_id: i64,
+    pub device_id: i64,
+    pub status: String,
+}
+
+// ---------- parents and sessions ----------
+
+pub async fn parent_count(db: &Db) -> DbResult<i64> {
+    sqlx::query_scalar("SELECT COUNT(*) FROM parents")
+        .fetch_one(db)
+        .await
+}
+
+pub async fn add_parent(
+    db: &Db,
+    username: &str,
+    display_name: &str,
+    pass_hash: &str,
+) -> DbResult<i64> {
+    let r = sqlx::query(
+        "INSERT INTO parents (username, display_name, pass_hash, created_at) VALUES (?, ?, ?, ?)",
+    )
+    .bind(username)
+    .bind(display_name)
+    .bind(pass_hash)
+    .bind(now())
+    .execute(db)
+    .await?;
+    Ok(r.last_insert_rowid())
+}
+
+pub async fn parent_by_username(db: &Db, username: &str) -> DbResult<Option<Parent>> {
+    sqlx::query_as("SELECT id, username, display_name, pass_hash FROM parents WHERE username = ?")
+        .bind(username)
+        .fetch_optional(db)
+        .await
+}
+
+pub async fn parents(db: &Db) -> DbResult<Vec<Parent>> {
+    sqlx::query_as(
+        "SELECT id, username, display_name, pass_hash FROM parents ORDER BY display_name",
+    )
+    .fetch_all(db)
+    .await
+}
+
+pub async fn set_parent_passphrase(db: &Db, parent_id: i64, pass_hash: &str) -> DbResult<()> {
+    sqlx::query("UPDATE parents SET pass_hash = ? WHERE id = ?")
+        .bind(pass_hash)
+        .bind(parent_id)
+        .execute(db)
+        .await?;
+    // Log out the parent's other sessions.
+    sqlx::query("DELETE FROM sessions WHERE parent_id = ?")
+        .bind(parent_id)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+pub async fn create_session(db: &Db, parent_id: i64, token: &str) -> DbResult<()> {
+    sqlx::query("INSERT INTO sessions (token_hash, parent_id, expires_at) VALUES (?, ?, ?)")
+        .bind(hash_token(token))
+        .bind(parent_id)
+        .bind(now() + SESSION_SECS)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+pub async fn parent_for_session(db: &Db, token: &str) -> DbResult<Option<Parent>> {
+    sqlx::query_as(
+        "SELECT p.id, p.username, p.display_name, p.pass_hash FROM sessions s JOIN parents p ON p.id = s.parent_id
+         WHERE s.token_hash = ? AND s.expires_at > ?",
+    )
+    .bind(hash_token(token))
+    .bind(now())
+    .fetch_optional(db)
+    .await
+}
+
+pub async fn delete_session(db: &Db, token: &str) -> DbResult<()> {
+    sqlx::query("DELETE FROM sessions WHERE token_hash = ?")
+        .bind(hash_token(token))
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+// ---------- settings ----------
+
+pub async fn get_setting(db: &Db, key: &str) -> DbResult<Option<String>> {
+    sqlx::query_scalar("SELECT value FROM settings WHERE key = ?")
+        .bind(key)
+        .fetch_optional(db)
+        .await
+}
+
+pub async fn set_setting(db: &Db, key: &str, value: Option<&str>) -> DbResult<()> {
+    match value {
+        Some(v) => {
+            sqlx::query("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+                .bind(key)
+                .bind(v)
+                .execute(db)
+                .await?
+        }
+        None => sqlx::query("DELETE FROM settings WHERE key = ?").bind(key).execute(db).await?,
+    };
+    Ok(())
+}
+
+// ---------- children ----------
+
+pub async fn children(db: &Db) -> DbResult<Vec<Child>> {
+    sqlx::query_as("SELECT id, username, display_name FROM children ORDER BY display_name")
+        .fetch_all(db)
+        .await
+}
+
+pub async fn child_by_username(db: &Db, username: &str) -> DbResult<Option<Child>> {
+    sqlx::query_as("SELECT id, username, display_name FROM children WHERE username = ?")
+        .bind(username)
+        .fetch_optional(db)
+        .await
+}
+
+pub async fn add_child(db: &Db, username: &str, display_name: &str) -> DbResult<i64> {
+    let r =
+        sqlx::query("INSERT INTO children (username, display_name, created_at) VALUES (?, ?, ?)")
+            .bind(username)
+            .bind(display_name)
+            .bind(now())
+            .execute(db)
+            .await?;
+    Ok(r.last_insert_rowid())
+}
+
+pub async fn delete_child(db: &Db, id: i64) -> DbResult<()> {
+    sqlx::query("DELETE FROM children WHERE id = ?")
+        .bind(id)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+// ---------- devices ----------
+
+pub async fn devices(db: &Db) -> DbResult<Vec<Device>> {
+    sqlx::query_as("SELECT id, name, last_seen FROM devices ORDER BY name")
+        .fetch_all(db)
+        .await
+}
+
+pub async fn add_device(db: &Db, name: &str, token: &str) -> DbResult<i64> {
+    let r = sqlx::query("INSERT INTO devices (name, token_hash, created_at) VALUES (?, ?, ?)")
+        .bind(name)
+        .bind(hash_token(token))
+        .bind(now())
+        .execute(db)
+        .await?;
+    Ok(r.last_insert_rowid())
+}
+
+pub async fn delete_device(db: &Db, id: i64) -> DbResult<()> {
+    sqlx::query("DELETE FROM devices WHERE id = ?")
+        .bind(id)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+/// Look up a computer by its token, and note that it was seen.
+pub async fn device_for_token(db: &Db, token: &str) -> DbResult<Option<Device>> {
+    let d: Option<Device> =
+        sqlx::query_as("SELECT id, name, last_seen FROM devices WHERE token_hash = ?")
+            .bind(hash_token(token))
+            .fetch_optional(db)
+            .await?;
+    if let Some(d) = &d {
+        sqlx::query("UPDATE devices SET last_seen = ? WHERE id = ?")
+            .bind(now())
+            .bind(d.id)
+            .execute(db)
+            .await?;
+    }
+    Ok(d)
+}
+
+// ---------- grants ----------
+
+/// Seconds left for a child, if any.
+pub async fn remaining(db: &Db, child_id: i64) -> DbResult<Option<i64>> {
+    let until: Option<i64> = sqlx::query_scalar("SELECT until FROM grants WHERE child_id = ?")
+        .bind(child_id)
+        .fetch_optional(db)
+        .await?;
+    Ok(until.map(|u| u - now()).filter(|s| *s > 0))
+}
+
+pub async fn active_grants(db: &Db) -> DbResult<Vec<ActiveGrant>> {
+    sqlx::query_as(
+        "SELECT g.child_id, c.display_name AS child_name, c.username, g.until FROM grants g
+         JOIN children c ON c.id = g.child_id WHERE g.until > ? ORDER BY c.display_name",
+    )
+    .bind(now())
+    .fetch_all(db)
+    .await
+}
+
+/// Give a child `minutes` more. Adds to running time, otherwise starts now.
+/// Answers every waiting request of the child. Returns seconds left.
+pub async fn approve(db: &Db, child_id: i64, minutes: u32, parent_id: i64) -> DbResult<i64> {
+    let t = now();
+    let mut tx = db.begin().await?;
+    let current: Option<i64> = sqlx::query_scalar("SELECT until FROM grants WHERE child_id = ?")
+        .bind(child_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let until = current.unwrap_or(t).max(t) + i64::from(minutes) * 60;
+    sqlx::query(
+        "INSERT INTO grants (child_id, until, updated_by, updated_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(child_id) DO UPDATE SET until = excluded.until, updated_by = excluded.updated_by, updated_at = excluded.updated_at",
+    )
+    .bind(child_id)
+    .bind(until)
+    .bind(parent_id)
+    .bind(t)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE requests SET status = 'approved', decided_at = ?, decided_by = ?, minutes = ? WHERE child_id = ? AND status = 'pending'",
+    )
+    .bind(t)
+    .bind(parent_id)
+    .bind(minutes)
+    .bind(child_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(until - t)
+}
+
+/// Say no to every waiting request of a child. Returns how many were answered.
+pub async fn deny(db: &Db, child_id: i64, parent_id: i64) -> DbResult<u64> {
+    let r = sqlx::query(
+        "UPDATE requests SET status = 'denied', decided_at = ?, decided_by = ? WHERE child_id = ? AND status = 'pending'",
+    )
+    .bind(now())
+    .bind(parent_id)
+    .bind(child_id)
+    .execute(db)
+    .await?;
+    Ok(r.rows_affected())
+}
+
+/// End a child's time now.
+pub async fn end_now(db: &Db, child_id: i64, parent_id: i64) -> DbResult<()> {
+    let t = now();
+    sqlx::query("UPDATE grants SET until = ?, updated_by = ?, updated_at = ? WHERE child_id = ? AND until > ?")
+        .bind(t)
+        .bind(parent_id)
+        .bind(t)
+        .bind(child_id)
+        .bind(t)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+// ---------- requests ----------
+
+/// Open a request for this child on this computer, or keep using the one
+/// that is already waiting.
+pub async fn open_request(db: &Db, child_id: i64, device_id: i64, service: &str) -> DbResult<i64> {
+    let t = now();
+    let existing: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM requests WHERE child_id = ? AND device_id = ? AND status = 'pending'",
+    )
+    .bind(child_id)
+    .bind(device_id)
+    .fetch_optional(db)
+    .await?;
+    if let Some(id) = existing {
+        sqlx::query("UPDATE requests SET last_poll = ? WHERE id = ?")
+            .bind(t)
+            .bind(id)
+            .execute(db)
+            .await?;
+        return Ok(id);
+    }
+    let r = sqlx::query(
+        "INSERT INTO requests (child_id, device_id, service, status, created_at, last_poll) VALUES (?, ?, ?, 'pending', ?, ?)",
+    )
+    .bind(child_id)
+    .bind(device_id)
+    .bind(service)
+    .bind(t)
+    .bind(t)
+    .execute(db)
+    .await?;
+    Ok(r.last_insert_rowid())
+}
+
+pub async fn request(db: &Db, id: i64) -> DbResult<Option<RequestRow>> {
+    sqlx::query_as("SELECT id, child_id, device_id, status FROM requests WHERE id = ?")
+        .bind(id)
+        .fetch_optional(db)
+        .await
+}
+
+pub async fn touch_request(db: &Db, id: i64) -> DbResult<()> {
+    sqlx::query("UPDATE requests SET last_poll = ? WHERE id = ?")
+        .bind(now())
+        .bind(id)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+pub async fn cancel_request(db: &Db, id: i64) -> DbResult<()> {
+    sqlx::query("UPDATE requests SET status = 'cancelled', decided_at = ? WHERE id = ? AND status = 'pending'")
+        .bind(now())
+        .bind(id)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+/// Drop requests whose computer stopped asking. Returns how many.
+pub async fn expire_stale(db: &Db) -> DbResult<u64> {
+    let t = now();
+    let r = sqlx::query("UPDATE requests SET status = 'expired', decided_at = ? WHERE status = 'pending' AND last_poll < ?")
+        .bind(t)
+        .bind(t - REQUEST_STALE_SECS)
+        .execute(db)
+        .await?;
+    Ok(r.rows_affected())
+}
+
+/// Waiting requests, one per child (the oldest), for the parent's dashboard.
+pub async fn pending(db: &Db) -> DbResult<Vec<PendingRequest>> {
+    sqlx::query_as(
+        "SELECT r.id, r.child_id, c.display_name AS child_name, d.name AS device_name, r.service, r.created_at
+         FROM requests r JOIN children c ON c.id = r.child_id JOIN devices d ON d.id = r.device_id
+         WHERE r.status = 'pending' ORDER BY r.created_at",
+    )
+    .fetch_all(db)
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn setup() -> (Db, i64, i64, i64) {
+        let db = open("sqlite::memory:").await.unwrap();
+        let p = add_parent(&db, "mum", "Mum", "x").await.unwrap();
+        let c = add_child(&db, "kid", "Kid").await.unwrap();
+        let d = add_device(&db, "Study PC", "tok").await.unwrap();
+        (db, p, c, d)
+    }
+
+    #[tokio::test]
+    async fn approve_answers_requests_and_extends() {
+        let (db, p, c, d) = setup().await;
+        let r = open_request(&db, c, d, "gdm-password").await.unwrap();
+        assert_eq!(
+            open_request(&db, c, d, "gdm-password").await.unwrap(),
+            r,
+            "reuses waiting request"
+        );
+        assert_eq!(pending(&db).await.unwrap().len(), 1);
+        let left = approve(&db, c, 15, p).await.unwrap();
+        assert!((899..=900).contains(&left));
+        assert_eq!(request(&db, r).await.unwrap().unwrap().status, "approved");
+        assert!(pending(&db).await.unwrap().is_empty());
+        let left = approve(&db, c, 30, p).await.unwrap();
+        assert!((2699..=2700).contains(&left), "adds to running time");
+        assert_eq!(active_grants(&db).await.unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn deny_and_end_now() {
+        let (db, p, c, d) = setup().await;
+        let r = open_request(&db, c, d, "login").await.unwrap();
+        assert_eq!(deny(&db, c, p).await.unwrap(), 1);
+        assert_eq!(request(&db, r).await.unwrap().unwrap().status, "denied");
+        approve(&db, c, 15, p).await.unwrap();
+        end_now(&db, c, p).await.unwrap();
+        assert_eq!(remaining(&db, c).await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn stale_requests_expire() {
+        let (db, _p, c, d) = setup().await;
+        let r = open_request(&db, c, d, "login").await.unwrap();
+        sqlx::query("UPDATE requests SET last_poll = last_poll - 100")
+            .execute(&db)
+            .await
+            .unwrap();
+        assert_eq!(expire_stale(&db).await.unwrap(), 1);
+        assert_eq!(request(&db, r).await.unwrap().unwrap().status, "expired");
+    }
+
+    #[tokio::test]
+    async fn sessions_and_tokens() {
+        let (db, p, _c, _d) = setup().await;
+        create_session(&db, p, "abc").await.unwrap();
+        assert_eq!(
+            parent_for_session(&db, "abc")
+                .await
+                .unwrap()
+                .unwrap()
+                .username,
+            "mum"
+        );
+        assert!(parent_for_session(&db, "abd").await.unwrap().is_none());
+        set_parent_passphrase(&db, p, "y").await.unwrap();
+        assert!(
+            parent_for_session(&db, "abc").await.unwrap().is_none(),
+            "passphrase change logs out"
+        );
+        assert_eq!(
+            device_for_token(&db, "tok").await.unwrap().unwrap().name,
+            "Study PC"
+        );
+        assert!(device_for_token(&db, "nope").await.unwrap().is_none());
+    }
+}

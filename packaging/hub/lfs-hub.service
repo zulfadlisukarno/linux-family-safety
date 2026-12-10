@@ -1,0 +1,30 @@
+[Unit]
+Description=Linux Family Safety parent hub
+Documentation=https://github.com/zulfadlisukarno/linux-family-safety
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/lfs-hub --listen 0.0.0.0:8080 --db sqlite:///var/lib/lfs-hub/hub.db --setup-code-file /var/lib/lfs-hub/setup-code
+DynamicUser=yes
+StateDirectory=lfs-hub
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=2
+# Hardening: the hub only needs its own state directory and the network.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

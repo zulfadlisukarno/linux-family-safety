@@ -1,0 +1,34 @@
+<section>
+<h2>Waiting for you</h2>
+{% if pending.is_empty() %}
+<p class="muted">Nobody is waiting.</p>
+{% endif %}
+{% for p in pending %}
+<div class="card waiting">
+  <p><b>{{ p.child_name }}</b> wants to use <b>{{ p.device_name }}</b> <span class="muted">· waiting {{ p.waiting }}</span></p>
+  <form method="post" action="/requests/{{ p.id }}/approve" class="buttons">
+    {% for c in choices %}<button class="ok" name="minutes" value="{{ c.minutes }}">{{ c.label }}</button>{% endfor %}
+  </form>
+  <form method="post" action="/requests/{{ p.id }}/approve" class="buttons">
+    <input name="custom" type="number" min="1" max="{{ max_minutes }}" placeholder="minutes" required aria-label="Custom minutes">
+    <button class="ok">Custom</button>
+  </form>
+  <form method="post" action="/requests/{{ p.id }}/deny" class="buttons"><button class="no">Not now</button></form>
+</div>
+{% endfor %}
+</section>
+<section>
+<h2>Time left</h2>
+{% if grants.is_empty() %}
+<p class="muted">Nobody is using time right now.</p>
+{% endif %}
+{% for g in grants %}
+<div class="card">
+  <p><b>{{ g.child_name }}</b>: {{ g.left }} left</p>
+  <form method="post" action="/children/{{ g.child_id }}/extend" class="buttons">
+    <button name="minutes" value="15">+15 min</button><button name="minutes" value="30">+30 min</button><button name="minutes" value="60">+1 hour</button>
+  </form>
+  <form method="post" action="/children/{{ g.child_id }}/end" class="buttons"><button class="no">End now</button></form>
+</div>
+{% endfor %}
+</section>
