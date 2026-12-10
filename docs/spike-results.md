@@ -103,4 +103,55 @@ Both warnings are sent on time (agent log: `299s left` at t=60 s, `59s left` at 
 | 6. `is_member` and `sss` | ENOENT, ESRCH, EBADF and EPERM from the NSS lookup now mean "no such user or group". |
 | Test plan | New `lfs-agent revoke USER` command and an **End now** button; tests 3, 4, 6, 8 and 11 updated. |
 
-Still to confirm on the VM: tests 2, 3, 8 and 11 with these changes.
+Confirmed on the VM: see [Retest](#retest-commit-64d030a) below.
+
+## Retest (commit `64d030a`)
+
+Run on 2026-12-09/10 (VM clock, UTC) in the same `lfs-spike` VM, which still had the hand-moved PAM lines from the first run. Screenshots, logs and command output are in [`spike-results/retest/`](spike-results/retest/).
+
+**Install over the old setup.** The VM's repo copy was replaced with `git archive` of `64d030a`, built with `cargo build --release`, and `sudo ./spike/install.sh --child kid` was run again. With no hand edits, the installer:
+
+- removed the old lines, including the hand-moved ones (`moved before common-account`: 0 left in `/etc/pam.d`);
+- put `account requisite pam_unix.so` and then `account required pam_lfs.so` directly above `@include common-account` in all five files; `login` gets `timeout=55`;
+- reported `done` for every service, left the backups in `/etc/lfs/backup/` as the untouched originals, and installed binaries identical to the new build (same SHA-256).
+
+```
+== gdm-password
+6:account requisite pam_unix.so # added by linux-family-safety spike
+7:account required pam_lfs.so # added by linux-family-safety spike
+8:@include common-account
+== login
+94:account requisite pam_unix.so # added by linux-family-safety spike
+95:account required pam_lfs.so timeout=55 # added by linux-family-safety spike
+96:@include common-account
+```
+
+**Unit tests** (`cargo test --release` in the VM): **28 of 28 pass** (agent 13, proto 5, pam-lfs 10). `missing_group_is_not_member` now passes.
+
+| # | Result | What was seen |
+|---|---|---|
+| 1 | ✅ Pass | Admin desktop at once; no `pam_lfs` lines for the admin. |
+| 2 | ✅ **Pass with the stock installer** | *"Waiting for a parent to approve…"*; parent page: `kid wants to use the computer (waiting 4s, gdm-password)`. |
+| 3 | ✅ Pass, see finding 7 | *"Still waiting… (m:ss)"* every 30 s. At **4:31** (agent log: 23:50:28.8 → 23:54:59.9) the greeter shows *"No answer from a parent yet. Try again later."* and the request leaves the parent page, before GDM's 5:00 idle reset (the screen blanked at 5:00 as before, after the module had already given up). About 3 s later GDM replaces the message with its own *"Sorry, password authentication didn't work. Please try again."* |
+| 4 | ✅ Pass | PAM allowed 0.5 ms after the parent pressed 15 min. *"Approved: you have 15 minutes."* until ~3.6 s; desktop fading in at 4.5 s, fully up at 5.1 s. |
+| 6 | ✅ Pass, see finding 7 | `sudo lfs-agent revoke kid` cleared the 14m 36s left (`Time left: (none)`); the parent page showed **End now** for the running grant. Next sign-in raised a request; **Not now** → *"A parent said not now."*, replaced ~1.5–2 s later by GDM's generic message. |
+| 8 | ✅ Pass | Session kept active with a key tap every 45 s. *"5 minutes of computer time left"* at t=62 s; at t=302 s the **same banner now reads "1 minute of computer time left"** (replaced, not queued). Lock at exactly 6:00 (`LockedHint` no at t=356 s, yes at t=362 s), and no more *"Session does not support lock screen"* error. Kid logged out at lock + 60 s (00:04:44), as in test 9. |
+| 11 | ✅ Pass | After `revoke`, tty3: approved at 0:38 → *Waiting… / Still waiting… (0:30) / Approved: you have 15 minutes.*, then the shell. Unanswered: *"No answer from a parent yet. Try again later."* and `Permission denied` at **0:55** (00:34:27.6), before `login`'s 60 s limit; getty reset the screen ~2.5 s later. |
+| 12 | ✅ Pass | Agent stopped: kid gets *"Family Safety is not running on this computer. Please ask a parent."*; admin signs in; agent started again. |
+
+### 7. New: GDM covers our message with "Sorry, password authentication didn't work"
+
+Whenever the account stage refuses kid at the greeter, GDM shows the module's message first and then, about 1.5–3 s later, replaces it with its own *"Sorry, password authentication didn't work. Please try again."* Seen after **Not now** (test 6) and after the **timeout** (test 3). It was already happening in the first run (screenshot `06c-deny4.png` from 07:58, not noticed then), so it isn't caused by the fixes. A child will read it as "wrong password". Not yet tried: holding the conversation a few seconds after sending the error message before returning (GDM keeps each message up for a minimum time, which is why *"Approved…"* stays ~3.6 s), or returning a different PAM code. The text-console path is fine: it prints the module's message and then `Permission denied`.
+
+### Smaller observations from the retest
+
+- On the text console the timeout prints a redundant *"Still waiting for a parent to approve… (0:55)"* line just before *"No answer from a parent yet"*: the last 30-second refresh tick lands at the same moment as the timeout.
+- The timeout message on the text console is on screen for only ~2.5 s before getty clears it.
+- `revoke` for a child with no sessions logs `time is up for kid: locking` (nothing to lock, harmless).
+
+### Retest logs
+
+- [`retest/install.txt`](spike-results/retest/install.txt): installer output and the resulting PAM lines (parent key removed).
+- [`retest/cargo-test.txt`](spike-results/retest/cargo-test.txt): `cargo build` / `cargo test --release` summary.
+- [`retest/lfs-agent.log`](spike-results/retest/lfs-agent.log), [`retest/gdm.log`](spike-results/retest/gdm.log): journal from 23:49 (re-install) to the end of the retest, filtered as before.
+- Screenshots `rNN-…png`: `r03-t271` (timeout message) and `r03-t274` (GDM's replacement), `r04-a03`/`r04-a09` (approved → desktop), `r06-d01`/`r06-d04` (Not now → GDM's replacement), `r08-t062`/`r08-t302` (warning replaced), `r11-u58` (tty timeout), and one each for tests 1, 2, 11 and 12.
