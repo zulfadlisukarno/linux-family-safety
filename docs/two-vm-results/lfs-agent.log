@@ -1,0 +1,77 @@
+Dec 11 11:00:44 lfs-spike systemd[1]: Stopping lfs-agent.service - Linux Family Safety agent (login spike)...
+Dec 11 11:00:44 lfs-spike systemd[1]: lfs-agent.service: Deactivated successfully.
+Dec 11 11:00:44 lfs-spike systemd[1]: Stopped lfs-agent.service - Linux Family Safety agent (login spike).
+Dec 11 11:02:46 lfs-spike systemd[1]: Started lfs-agent.service - Linux Family Safety agent.
+Dec 11 11:02:46 lfs-spike systemd[1]: Stopping lfs-agent.service - Linux Family Safety agent...
+Dec 11 11:02:46 lfs-spike systemd[1]: lfs-agent.service: Deactivated successfully.
+Dec 11 11:02:46 lfs-spike systemd[1]: Stopped lfs-agent.service - Linux Family Safety agent.
+Dec 11 11:02:46 lfs-spike systemd[1]: Started lfs-agent.service - Linux Family Safety agent.
+Dec 11 11:02:46 lfs-spike lfs-agent[11068]: lfs-agent listening on /run/lfs/agent.sock (children: group lfs-children)
+Dec 11 11:03:46 lfs-spike lfs-agent[11068]: connected to hub 192.168.122.59:8443 as "Study PC"
+Dec 11 11:04:46 lfs-spike lfs-agent[11068]: connected to hub 192.168.122.59:8443 as "Study PC"
+Dec 11 11:05:07 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 11:06:20 lfs-spike lfs-agent[11068]: kid asks for 15 more minutes (hub request 2)
+Dec 11 11:07:14 lfs-spike lfs-agent[11068]: kid asks for 30 more minutes (hub request 3)
+Dec 11 11:11:30 lfs-spike lfs-agent[11068]: kid asks for 30 more minutes (hub request 4)
+Dec 11 11:12:07 lfs-spike lfs-agent[11068]: time is up for kid: locking
+Dec 11 11:13:07 lfs-spike lfs-agent[11068]: grace period over for kid: logging out
+Dec 11 11:13:30 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 11:15:19 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 11:15:43 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 11:16:07 lfs-spike lfs-agent[11068]: time is up for kid (not logged in)
+Dec 11 11:16:23 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 11:20:54 lfs-spike lfs-agent[11068]: kid stopped waiting
+Dec 11 11:20:54 lfs-spike lfs-agent[11068]: request for kid ended on the hub: Cancelled
+Dec 11 18:34:55 lfs-spike lfs-agent[11068]: hub unreachable (sync): Network is unreachable (os error 101)
+Dec 11 18:35:05 lfs-spike lfs-agent[11068]: hub reachable again
+Dec 11 18:35:38 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 18:40:09 lfs-spike lfs-agent[11068]: kid stopped waiting
+Dec 11 18:40:09 lfs-spike lfs-agent[11068]: request for kid ended on the hub: Cancelled
+Dec 11 18:41:27 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 18:43:06 lfs-spike lfs-agent[11068]: time is up for kid (not logged in)
+Dec 11 18:43:15 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 18:47:45 lfs-spike lfs-agent[11068]: kid stopped waiting
+Dec 11 18:47:45 lfs-spike lfs-agent[11068]: request for kid ended on the hub: Cancelled
+Dec 11 18:48:55 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 18:49:41 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 18:49:45 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 18:49:49 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 18:49:53 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 18:50:25 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 18:51:26 lfs-spike lfs-agent[11068]: warning kid: 59s left
+Dec 11 18:51:26 lfs-spike runuser[32747]: pam_unix(runuser:session): session opened for user kid(uid=1001) by (uid=0)
+Dec 11 18:51:26 lfs-spike runuser[32747]: pam_unix(runuser:session): session closed for user kid
+Dec 11 18:52:26 lfs-spike lfs-agent[11068]: time is up for kid: locking
+Dec 11 18:52:30 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 18:52:43 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 18:53:06 lfs-spike lfs-agent[11068]: time is up for kid (not logged in)
+Dec 11 18:53:18 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 18:53:37 lfs-spike systemd[1]: Stopping lfs-agent.service - Linux Family Safety agent...
+Dec 11 18:53:37 lfs-spike systemd[1]: lfs-agent.service: Deactivated successfully.
+Dec 11 18:53:37 lfs-spike systemd[1]: Stopped lfs-agent.service - Linux Family Safety agent.
+Dec 11 18:53:37 lfs-spike systemd[1]: lfs-agent.service: Consumed 1.613s CPU time over 7h 50min 50.919s wall clock time, 4.2M memory peak.
+-- Boot 12fff0c4e2d24e52ad27e59d13a9e6ad --
+Dec 11 18:53:46 lfs-spike systemd[1]: Started lfs-agent.service - Linux Family Safety agent.
+Dec 11 18:53:46 lfs-spike lfs-agent[1297]: connected to hub 192.168.122.59:8443 as "Study PC"
+Dec 11 18:53:46 lfs-spike lfs-agent[1297]: restored time for 1 of 1 saved grant(s)
+Dec 11 18:53:46 lfs-spike lfs-agent[1297]: lfs-agent listening on /run/lfs/agent.sock (children: group lfs-children)
+Dec 11 18:56:27 lfs-spike lfs-agent[1297]: time is up for kid (not logged in)
+Dec 11 18:56:39 lfs-spike lfs-agent[1297]: kid is waiting for approval (gdm-password)
+Dec 11 18:56:40 lfs-spike systemd[1]: Stopping lfs-agent.service - Linux Family Safety agent...
+Dec 11 18:56:40 lfs-spike systemd[1]: lfs-agent.service: Deactivated successfully.
+Dec 11 18:56:40 lfs-spike systemd[1]: Stopped lfs-agent.service - Linux Family Safety agent.
+Dec 11 19:00:02 lfs-spike systemd[1]: Started lfs-agent.service - Linux Family Safety agent.
+Dec 11 19:00:02 lfs-spike lfs-agent[7284]: connected to hub 192.168.122.59:8443 as "Study PC"
+Dec 11 19:00:02 lfs-spike lfs-agent[7284]: lfs-agent listening on /run/lfs/agent.sock (children: group lfs-children)
+Dec 11 19:00:22 lfs-spike lfs-agent[7284]: kid is logged in without time
+Dec 11 19:00:22 lfs-spike lfs-agent[7284]: time is up for kid: locking
+Dec 11 19:01:23 lfs-spike lfs-agent[7284]: grace period over for kid: logging out
+Dec 11 19:01:42 lfs-spike lfs-agent[7284]: hub unreachable (sync): Connection refused (os error 111)
+Dec 11 19:01:44 lfs-spike lfs-agent[7284]: kid is waiting for approval (gdm-password)
+Dec 11 19:01:50 lfs-spike lfs-agent[7284]: approved kid: 15 min, 900s left
+Dec 11 19:02:17 lfs-spike lfs-agent[7284]: asking the hub for kid: Connection refused (os error 111)
+Dec 11 19:02:24 lfs-spike lfs-agent[7284]: approved kid: 15 min, 1766s left
+Dec 11 19:02:42 lfs-spike lfs-agent[7284]: hub reachable again
+Dec 11 19:03:51 lfs-spike lfs-agent[7284]: revoked kid
+Dec 11 19:03:52 lfs-spike lfs-agent[7284]: time is up for kid: locking
+Dec 11 19:03:59 lfs-spike lfs-agent[7284]: kid is waiting for approval (login)

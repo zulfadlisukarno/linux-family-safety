@@ -1,0 +1,78 @@
+==> Installing files from /home/parent/lfs-main/target/release
+==> Setting up the child account
+==> Adding the module to login services
+    gdm-password: done
+    gdm-fingerprint: done
+    gdm-smartcard: done
+    gdm-autologin: done
+    login: done
+==> Starting the agent
+Created symlink '/etc/systemd/system/multi-user.target.wants/lfs-agent.service' → '/etc/systemd/system/lfs-agent.service'.
+
+Done. 'kid' now needs a parent's approval to log in.
+
+Next, connect this computer to your Family Safety hub:
+  1. On the hub's Computers page, press "Get a pairing code".
+  2. Here, run:  sudo lfs-agent pair
+Until then, a parent can approve on this computer with:  sudo lfs-agent approve kid 30
+rc=0
+/etc/pam.d/gdm-autologin:7:account requisite pam_unix.so # added by linux-family-safety spike
+/etc/pam.d/gdm-autologin:8:account required pam_lfs.so # added by linux-family-safety spike
+/etc/pam.d/gdm-autologin-9-@include common-account
+--
+/etc/pam.d/gdm-fingerprint:6:account requisite pam_unix.so # added by linux-family-safety spike
+/etc/pam.d/gdm-fingerprint:7:account required pam_lfs.so # added by linux-family-safety spike
+/etc/pam.d/gdm-fingerprint-8-@include common-account
+--
+/etc/pam.d/gdm-password:6:account requisite pam_unix.so # added by linux-family-safety spike
+/etc/pam.d/gdm-password:7:account required pam_lfs.so ask_again=3 # added by linux-family-safety spike
+/etc/pam.d/gdm-password-8-@include common-account
+--
+/etc/pam.d/gdm-smartcard:8:account requisite pam_unix.so # added by linux-family-safety spike
+/etc/pam.d/gdm-smartcard:9:account required pam_lfs.so # added by linux-family-safety spike
+/etc/pam.d/gdm-smartcard-10-@include common-account
+--
+/etc/pam.d/login:94:account requisite pam_unix.so # added by linux-family-safety spike
+/etc/pam.d/login:95:account required pam_lfs.so timeout=55 # added by linux-family-safety spike
+/etc/pam.d/login-96-@include common-account
+-rw-r--r-- 1 root root     255 Dec 11 11:02 /etc/xdg/autostart/lfs-helper.desktop
+-rwxr-xr-x 1 root root 5067248 Dec 11 11:02 /usr/local/bin/lfs-helper
+[Desktop Entry]
+Type=Application
+Name=Family Safety
+Comment=Shows the computer time left and lets you ask a parent for more
+Exec=/usr/local/bin/lfs-helper
+Icon=preferences-system-time
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+X-GNOME-AutoRestart=true
+dbus-daemon[11081]: [session uid=1001 pid=11081 pidfd=5] Activating service name='org.gnome.Shell.Extensions' requested by ':1.0' (uid=1001 pid=11082 comm="gnome-extensions list --enabled" label="unconfined")
+dbus-daemon[11081]: [session uid=1001 pid=11081 pidfd=5] Activating service name='org.gtk.vfs.Daemon' requested by ':1.1' (uid=1001 pid=11087 comm="/usr/bin/gjs -m /usr/share/gnome-shell/org.gnome.S" label="unconfined")
+dbus-daemon[11081]: [session uid=1001 pid=11081 pidfd=5] Successfully activated service 'org.gtk.vfs.Daemon'
+
+(org.gnome.Shell.Extensions:11087): Gtk-WARNING **: 11:02:46.440: Failed to open display
+dbus-daemon[11081]: [session uid=1001 pid=11081 pidfd=5] Activated service 'org.gnome.Shell.Extensions' failed: Process org.gnome.Shell.Extensions exited with status 1
+A connection to the bus can't be made
+2.88.0
+@as []
+# /etc/systemd/system/lfs-agent.service
+[Unit]
+Description=Linux Family Safety agent
+Documentation=https://github.com/zulfadlisukarno/linux-family-safety
+# Be ready before the login screen appears.
+Before=display-manager.service systemd-user-sessions.service
+After=network.target
+
+[Service]
+ExecStart=/usr/local/sbin/lfs-agent run
+RuntimeDirectory=lfs
+RuntimeDirectoryPreserve=yes
+# Time already approved is kept here across restarts.
+StateDirectory=lfs-agent
+StateDirectoryMode=0700
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target
+parent.key-still-there

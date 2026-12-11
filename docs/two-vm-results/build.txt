@@ -1,0 +1,34 @@
+error: rustc 1.93.1 is not supported by the following packages:
+  sqlx@0.9.1 requires rustc 1.94.0
+  sqlx-core@0.9.1 requires rustc 1.94.0
+  sqlx-core@0.9.1 requires rustc 1.94.0
+  sqlx-macros@0.9.1 requires rustc 1.94.0
+  sqlx-macros-core@0.9.1 requires rustc 1.94.0
+  sqlx-sqlite@0.9.1 requires rustc 1.94.0
+  sqlx-sqlite@0.9.1 requires rustc 1.94.0
+Either upgrade rustc or select compatible dependency versions with
+`cargo update <name>@<current-ver> --precise <compatible-ver>`
+where `<compatible-ver>` is the latest version supporting rustc 1.93.1
+
+...
+   Compiling lfs-net v0.0.1 (/home/parent/lfs-main/crates/lfs-net)
+   Compiling ksni v0.3.8
+   Compiling lfs-agent v0.0.1 (/home/parent/lfs-main/crates/lfs-agent)
+   Compiling lfs-helper v0.0.1 (/home/parent/lfs-main/crates/lfs-helper)
+    Finished `release` profile [optimized] target(s) in 1m 04s
+     Running unittests src/main.rs (target/release/deps/lfs_agent-7f2611f66ec7bc1f)
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/main.rs (target/release/deps/lfs_helper-569e3b9ec869f792)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/release/deps/lfs_net-02a77bfed725c74f)
+test client::tests::http_error_status ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/release/deps/lfs_proto-74aa093f9d458e66)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/release/deps/pam_lfs-299557721ee890ed)
+test tests::group_lookup_error_still_gates ... ok
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.51s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+rc=0

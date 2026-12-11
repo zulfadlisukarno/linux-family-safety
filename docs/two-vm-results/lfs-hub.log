@@ -1,0 +1,64 @@
+Dec 11 11:02:47 lfs-hub systemd[1]: Started lfs-hub.service - Linux Family Safety parent hub.
+Dec 11 11:02:47 lfs-hub lfs-hub[2152]: 2026-12-11T11:02:47.852424Z  INFO created the hub's certificate authority in /var/lib/lfs-hub
+Dec 11 11:02:47 lfs-hub lfs-hub[2152]: 2026-12-11T11:02:47.854847Z  INFO hub certificate fingerprint: 82F7 3A2E 7492
+Dec 11 11:02:47 lfs-hub lfs-hub[2152]: 2026-12-11T11:02:47.918216Z  INFO first run: open https://<this machine>:8443/setup and enter setup code [setup code removed]
+Dec 11 11:02:47 lfs-hub lfs-hub[2152]: 2026-12-11T11:02:47.919220Z  INFO certificate download on http://0.0.0.0:8080/
+Dec 11 11:02:47 lfs-hub lfs-hub[2152]: 2026-12-11T11:02:47.919531Z  INFO lfs-hub listening on https://0.0.0.0:8443
+Dec 11 11:03:11 lfs-hub lfs-hub[2152]: 2026-12-11T11:03:11.745046Z  INFO first parent zul created
+Dec 11 11:03:39 lfs-hub lfs-hub[2152]: 2026-12-11T11:03:39.199158Z  INFO paired computer Study PC (lfs-spike)
+Dec 11 11:04:37 lfs-hub lfs-hub[2152]: 2026-12-11T11:04:37.579589Z  WARN pairing refused: wrong code
+Dec 11 11:04:41 lfs-hub lfs-hub[2152]: 2026-12-11T11:04:41.784406Z  INFO paired computer Study PC (lfs-spike)
+Dec 11 11:05:07 lfs-hub lfs-hub[2152]: 2026-12-11T11:05:07.753346Z  INFO kid asks for time on Study PC
+Dec 11 11:05:10 lfs-hub lfs-hub[2152]: 2026-12-11T11:05:10.287754Z  INFO zul approved 30 min (request 1)
+Dec 11 11:06:20 lfs-hub lfs-hub[2152]: 2026-12-11T11:06:20.278650Z  INFO kid asks for 15 more minutes on Study PC
+Dec 11 11:06:23 lfs-hub lfs-hub[2152]: 2026-12-11T11:06:23.114768Z  INFO zul approved 15 min (request 2)
+Dec 11 11:07:14 lfs-hub lfs-hub[2152]: 2026-12-11T11:07:14.253790Z  INFO kid asks for 30 more minutes on Study PC
+Dec 11 11:10:21 lfs-hub lfs-hub[2152]: 2026-12-11T11:10:21.990410Z  INFO zul said not now (request 3)
+Dec 11 11:11:30 lfs-hub lfs-hub[2152]: 2026-12-11T11:11:30.242054Z  INFO kid asks for 30 more minutes on Study PC
+Dec 11 11:11:30 lfs-hub lfs-hub[2152]: 2026-12-11T11:11:30.559137Z  INFO zul said not now (request 4)
+Dec 11 11:12:03 lfs-hub lfs-hub[2152]: 2026-12-11T11:12:03.847074Z  INFO zul ended time for child 1
+Dec 11 11:13:30 lfs-hub lfs-hub[2152]: 2026-12-11T11:13:30.204390Z  INFO kid asks for time on Study PC
+Dec 11 11:13:32 lfs-hub lfs-hub[2152]: 2026-12-11T11:13:32.592504Z  INFO zul said not now (request 5)
+Dec 11 11:15:19 lfs-hub lfs-hub[2152]: 2026-12-11T11:15:19.276503Z  INFO kid asks for time on Study PC
+Dec 11 11:15:23 lfs-hub lfs-hub[2152]: 2026-12-11T11:15:23.220656Z  INFO zul said not now (request 6)
+Dec 11 11:15:43 lfs-hub lfs-hub[2152]: 2026-12-11T11:15:43.754537Z  INFO kid asks for time on Study PC
+Dec 11 11:15:46 lfs-hub lfs-hub[2152]: 2026-12-11T11:15:46.764440Z  INFO zul approved 15 min (request 7)
+Dec 11 11:16:05 lfs-hub lfs-hub[2152]: 2026-12-11T11:16:05.574415Z  INFO zul ended time for child 1
+Dec 11 11:16:23 lfs-hub lfs-hub[2152]: 2026-12-11T11:16:23.308969Z  INFO kid asks for time on Study PC
+Dec 11 18:35:37 lfs-hub lfs-hub[2152]: 2026-12-11T18:35:37.742956Z  INFO kid asks for time on Study PC
+Dec 11 18:41:27 lfs-hub lfs-hub[2152]: 2026-12-11T18:41:27.782510Z  INFO kid asks for time on Study PC
+Dec 11 18:42:44 lfs-hub lfs-hub[2152]: 2026-12-11T18:42:44.923794Z  INFO zul approved 30 min (request 10)
+Dec 11 18:42:57 lfs-hub lfs-hub[2152]: 2026-12-11T18:42:57.098797Z  INFO zul ended time for child 1
+Dec 11 18:43:15 lfs-hub lfs-hub[2152]: 2026-12-11T18:43:15.034710Z  INFO kid asks for time on Study PC
+Dec 11 18:48:55 lfs-hub lfs-hub[2152]: 2026-12-11T18:48:55.310826Z  INFO kid asks for time on Study PC
+Dec 11 18:48:57 lfs-hub lfs-hub[2152]: 2026-12-11T18:48:57.704417Z  INFO zul said not now (request 12)
+Dec 11 18:49:41 lfs-hub lfs-hub[2152]: 2026-12-11T18:49:41.206044Z  INFO kid asks for time on Study PC
+Dec 11 18:49:42 lfs-hub lfs-hub[2152]: 2026-12-11T18:49:42.597986Z  INFO zul said not now (request 13)
+Dec 11 18:49:45 lfs-hub lfs-hub[2152]: 2026-12-11T18:49:45.176319Z  INFO kid asks for time on Study PC
+Dec 11 18:49:46 lfs-hub lfs-hub[2152]: 2026-12-11T18:49:46.625252Z  INFO zul said not now (request 14)
+Dec 11 18:49:49 lfs-hub lfs-hub[2152]: 2026-12-11T18:49:49.211543Z  INFO kid asks for time on Study PC
+Dec 11 18:49:50 lfs-hub lfs-hub[2152]: 2026-12-11T18:49:50.649360Z  INFO zul said not now (request 15)
+Dec 11 18:49:53 lfs-hub lfs-hub[2152]: 2026-12-11T18:49:53.231377Z  INFO kid asks for time on Study PC
+Dec 11 18:49:54 lfs-hub lfs-hub[2152]: 2026-12-11T18:49:54.675708Z  INFO zul said not now (request 16)
+Dec 11 18:50:25 lfs-hub lfs-hub[2152]: 2026-12-11T18:50:25.798258Z  INFO kid asks for time on Study PC
+Dec 11 18:50:26 lfs-hub lfs-hub[2152]: 2026-12-11T18:50:26.199345Z  INFO zul approved 2 min (request 17)
+Dec 11 18:52:30 lfs-hub lfs-hub[2152]: 2026-12-11T18:52:30.632901Z  INFO kid asks for time on Study PC
+Dec 11 18:52:33 lfs-hub lfs-hub[2152]: 2026-12-11T18:52:33.108756Z  INFO zul said not now (request 18)
+Dec 11 18:52:43 lfs-hub lfs-hub[2152]: 2026-12-11T18:52:43.402543Z  INFO kid asks for time on Study PC
+Dec 11 18:52:44 lfs-hub lfs-hub[2152]: 2026-12-11T18:52:44.841341Z  INFO zul approved 15 min (request 19)
+Dec 11 18:53:01 lfs-hub lfs-hub[2152]: 2026-12-11T18:53:01.320281Z  INFO zul ended time for child 1
+Dec 11 18:53:18 lfs-hub lfs-hub[2152]: 2026-12-11T18:53:18.905018Z  INFO kid asks for time on Study PC
+Dec 11 18:53:19 lfs-hub lfs-hub[2152]: 2026-12-11T18:53:19.282839Z  INFO zul approved 30 min (request 20)
+Dec 11 18:56:22 lfs-hub lfs-hub[2152]: 2026-12-11T18:56:22.243185Z  INFO zul ended time for child 1
+Dec 11 18:56:39 lfs-hub lfs-hub[2152]: 2026-12-11T18:56:39.757370Z  INFO kid asks for time on Study PC
+Dec 11 18:56:40 lfs-hub lfs-hub[2152]: 2026-12-11T18:56:40.142895Z  INFO zul approved 2 min (request 21)
+Dec 11 19:01:36 lfs-hub systemd[1]: Stopping lfs-hub.service - Linux Family Safety parent hub...
+Dec 11 19:01:36 lfs-hub systemd[1]: lfs-hub.service: Deactivated successfully.
+Dec 11 19:01:36 lfs-hub systemd[1]: Stopped lfs-hub.service - Linux Family Safety parent hub.
+Dec 11 19:01:36 lfs-hub systemd[1]: lfs-hub.service: Consumed 1.302s CPU time over 7h 58min 48.373s wall clock time, 21.4M memory peak.
+Dec 11 19:02:33 lfs-hub systemd[1]: Started lfs-hub.service - Linux Family Safety parent hub.
+Dec 11 19:02:33 lfs-hub lfs-hub[2965]: 2026-12-11T19:02:33.969621Z  INFO hub certificate fingerprint: 82F7 3A2E 7492
+Dec 11 19:02:33 lfs-hub lfs-hub[2965]: 2026-12-11T19:02:33.972323Z  INFO certificate download on http://0.0.0.0:8080/
+Dec 11 19:02:33 lfs-hub lfs-hub[2965]: 2026-12-11T19:02:33.972604Z  INFO lfs-hub listening on https://0.0.0.0:8443
+Dec 11 19:03:59 lfs-hub lfs-hub[2965]: 2026-12-11T19:03:59.820419Z  INFO kid asks for time on Study PC
+Dec 11 19:04:02 lfs-hub lfs-hub[2965]: 2026-12-11T19:04:02.340687Z  INFO zul said not now (request 22)

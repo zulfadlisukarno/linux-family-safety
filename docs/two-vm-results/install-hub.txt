@@ -1,0 +1,55 @@
+==> Installing ELF 64-bit LSB pie executable, x86-64
+Created symlink '/etc/systemd/system/multi-user.target.wants/lfs-hub.service' → '/etc/systemd/system/lfs-hub.service'.
+
+Hub is running.
+
+1. On each parent's phone or computer, open  http://192.168.122.59:8080/  and install the hub certificate.
+2. Then open  https://192.168.122.59:8443/setup  and enter the setup code:  [setup code removed]
+   The hub's fingerprint is 82F7 3A2E 7492.
+● lfs-hub.service - Linux Family Safety parent hub
+     Loaded: loaded (/etc/systemd/system/lfs-hub.service; enabled; preset: enabled)
+     Active: active (running) since Fri 2026-12-11 11:02:47 UTC; 1s ago
+ Invocation: 4b04763fbed7452e99677f391367dfad
+       Docs: https://github.com/zulfadlisukarno/linux-family-safety
+   Main PID: 2152 (lfs-hub)
+      Tasks: 6 (limit: 976)
+     Memory: 2M (peak: 2.2M)
+[Unit]
+Description=Linux Family Safety parent hub
+Documentation=https://github.com/zulfadlisukarno/linux-family-safety
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# HTTPS on 8443 for parents and computers; plain HTTP on 8080 only offers the
+# certificate download. Announces itself on the network with mDNS (UDP 5353).
+ExecStart=/usr/local/bin/lfs-hub --state-dir /var/lib/lfs-hub
+DynamicUser=yes
+StateDirectory=lfs-hub
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=2
+# Hardening: the hub only needs its own state directory and the network.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+# AF_NETLINK: to list the machine's addresses for the certificate and mDNS.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
+Dec 11 11:02:47 lfs-hub systemd[1]: Started lfs-hub.service - Linux Family Safety parent hub.
+Dec 11 11:02:47 lfs-hub lfs-hub[2152]: 2026-12-11T11:02:47.852424Z  INFO created the hub's certificate authority in /var/lib/lfs-hub
+Dec 11 11:02:47 lfs-hub lfs-hub[2152]: 2026-12-11T11:02:47.854847Z  INFO hub certificate fingerprint: 82F7 3A2E 7492
+Dec 11 11:02:47 lfs-hub lfs-hub[2152]: 2026-12-11T11:02:47.918216Z  INFO first run: open https://<this machine>:8443/setup and enter setup code [setup code removed]
+Dec 11 11:02:47 lfs-hub lfs-hub[2152]: 2026-12-11T11:02:47.919220Z  INFO certificate download on http://0.0.0.0:8080/
+Dec 11 11:02:47 lfs-hub lfs-hub[2152]: 2026-12-11T11:02:47.919531Z  INFO lfs-hub listening on https://0.0.0.0:8443
