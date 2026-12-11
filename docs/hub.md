@@ -64,6 +64,20 @@ If the hub can't be reached when a child logs in, the computer follows that chil
 
 On a phone, use the browser's *Add to Home screen* to open the hub like an app.
 
+### Other ways in
+
+The installer also closes the usual ways around the login gate. For children (members of `lfs-children`) only; parents and other accounts are not affected:
+
+- **Text consoles** (Ctrl+Alt+F3) and **`su`** ask a parent the same way as the login screen.
+- **SSH:** children are refused (`DenyGroups lfs-children` in `/etc/ssh/sshd_config.d/10-lfs.conf`).
+- **Automatic login** is turned off if it was set for a child.
+- **Guest sessions:** Ubuntu's login screen has none. LightDM's guest session is not covered; the installer warns if it is on.
+- **Boot menu:** a password on the GRUB boot menu (user `parent`), and no *recovery mode* entries, so nobody can start the computer into a root shell. Starting normally needs no password. The installer prints the password, and the hub keeps it under **Computers > Boot password** once the computer is paired. Use `--no-boot-password` to leave the boot menu alone. Set a firmware (BIOS/UEFI) password too, so the computer can't be started from a USB stick.
+- If the computer stops reporting to the hub while a child is logged in (network unplugged, Wi-Fi off), the hub's **Home** page says so and phones with notifications on get *"Study PC stopped reporting"*. Time already given still runs out on the computer. A normal shutdown doesn't warn.
+- **Clock:** if the computer's clock is more than 2 minutes off the hub's, **Computers** says so. Setting the clock back can't add time: saved time never comes back as more than was left, and the once-a-day time isn't given again after the clock went back.
+
+Children can't stop Family Safety: the agent runs as root, restarts if it stops, and if it isn't running the login screen refuses children rather than letting them in.
+
 ## When the hub can't be reached
 
 The hub might be switched off, or the Wi-Fi down. Under **Children**, choose for each child what their computers do then:
@@ -130,6 +144,7 @@ Used by `lfs-agent` over HTTPS. Pairing calls need no key; every other call send
 | `POST /api/v1/device/more` `{"child":"aisyah","minutes":30}` | The child asks for more time from their desktop. Answers `pending` (with `request_id`) or `unknown_child`. |
 | `GET /api/v1/device/requests/{id}?wait=20` | Wait up to `wait` seconds (max 30) for the parent. Answers `pending`, `granted`, `denied`, `cancelled` or `expired`. |
 | `POST /api/v1/device/requests/{id}/cancel` | The child gave up waiting. |
+| `POST /api/v1/device/status` `{"logged_in":["aisyah"],"clock":1765500000}` | Every 10 seconds: children logged in and the computer's clock. `"stopping":true` when it shuts down; `"recovery_password"` once, when the hub answers `"want_recovery_password":true`. Answers the hub's time as `now`. |
 | `GET /api/v1/device/offline` | What to do when the hub can't be reached: `{"code_secret":"<base32>","children":[{"child":"aisyah","mode":"code","minutes":60}]}`. `mode` is `code`, `daily` or `block`. |
 | `GET /api/v1/device/grants` | Time left for every child, for enforcement. |
 | `POST /api/v1/device/local-grant` `{"child":"aisyah","remaining_secs":900}` | Time a parent approved on the computer while the hub was out of reach. The hub keeps whichever end is later. |

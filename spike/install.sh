@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Install the Linux Family Safety agent on a child's Ubuntu computer.
 #
-#   sudo ./spike/install.sh --child kid
+#   sudo ./spike/install.sh --child kid [--no-boot-password]
 #
 # It installs the PAM module and the agent, adds the module to the GNOME login
-# screen and text-console logins, and makes CHILD a managed child.
+# screen, text-console logins and su, makes CHILD a managed child, and closes
+# other ways in: SSH, automatic login, and the boot menu's recovery mode
+# (a password on the boot menu, which the hub keeps for parents).
 # Only members of the "lfs-children" group are affected: admin accounts log in
 # exactly as before. Undo everything with: sudo ./spike/uninstall.sh
 set -euo pipefail
@@ -12,11 +14,13 @@ set -euo pipefail
 MARK="# added by linux-family-safety spike"
 GROUP=lfs-children
 CHILD=""
+BOOT_PASSWORD=1
 
-usage() { echo "usage: sudo $0 --child USER"; exit 2; }
+usage() { echo "usage: sudo $0 --child USER [--no-boot-password]"; exit 2; }
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --child) CHILD="${2:-}"; shift 2 ;;
+    --no-boot-password) BOOT_PASSWORD=0; shift ;;
     *) usage ;;
   esac
 done
@@ -72,7 +76,7 @@ check_order() {
        END { exit !(found && !bad) }' "$1"
 }
 patched=0
-for svc in gdm-password gdm-fingerprint gdm-smartcard gdm-autologin login; do
+for svc in gdm-password gdm-fingerprint gdm-smartcard gdm-autologin login su; do
   f="/etc/pam.d/$svc"
   [[ -f "$f" ]] || continue
   [[ -f "/etc/lfs/backup/$svc" ]] || cp -p "$f" "/etc/lfs/backup/$svc"
@@ -101,6 +105,91 @@ for svc in gdm-password gdm-fingerprint gdm-smartcard gdm-autologin login; do
 done
 [[ $patched -gt 0 ]] || { echo "No login service could be patched."; exit 1; }
 
+echo "==> Closing other ways in"
+# SSH: children can't log in remotely at all (asking a parent needs a screen).
+if [[ -d /etc/ssh/sshd_config.d ]]; then
+  printf '%s\nDenyGroups %s\n' "$MARK" "$GROUP" > /etc/ssh/sshd_config.d/10-lfs.conf
+  if command -v sshd >/dev/null && sshd -T 2>/dev/null | grep -qi "^denygroups.*$GROUP"; then
+    systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
+    echo "    SSH: children are refused"
+  elif command -v sshd >/dev/null; then
+    echo "    SSH: WARNING: another setting comes first; check 'sudo sshd -T | grep -i denygroups'"
+  else
+    echo "    SSH: not installed (children will be refused if it is installed later)"
+  fi
+else
+  echo "    SSH: not installed"
+fi
+# Automatic login would skip the password and start a session at boot.
+gdm_conf=/etc/gdm3/custom.conf
+if [[ -f "$gdm_conf" ]]; then
+  for key in AutomaticLogin TimedLogin; do
+    who="$(sed -n "s/^[[:space:]]*$key[[:space:]]*=[[:space:]]*//p" "$gdm_conf" | head -n1)"
+    if [[ -n "$who" ]] && id -nG "$who" 2>/dev/null | tr ' ' '\n' | grep -qx "$GROUP"; then
+      [[ -f /etc/lfs/backup/gdm-custom.conf ]] || cp -p "$gdm_conf" /etc/lfs/backup/gdm-custom.conf
+      sed -i "s/^[[:space:]]*${key}Enable[[:space:]]*=.*/${key}Enable=false/" "$gdm_conf"
+      echo "    $key: turned off for $who"
+    fi
+  done
+fi
+echo "    Guest sessions: Ubuntu's login screen has none"
+if [[ -d /etc/lightdm ]] && grep -rqs '^[[:space:]]*allow-guest[[:space:]]*=[[:space:]]*true' /etc/lightdm; then
+  echo "    WARNING: LightDM allows guest sessions. Family Safety only covers the GNOME login screen."
+fi
+
+# Boot menu: a password on editing entries, the GRUB command line and other
+# systems, and no recovery-mode entries, so the computer can't be started
+# into a root shell. Normal starts need no password: our copy of Ubuntu's
+# entry script marks them --unrestricted.
+boot_password=""
+setup_boot_password() {
+  local linux=/etc/grub.d/10_linux ours=/etc/grub.d/09_lfs_linux pwfile=/etc/lfs/recovery-password
+  if [[ $BOOT_PASSWORD -eq 0 ]]; then echo "    Boot menu: left alone (--no-boot-password)"; return; fi
+  if [[ ! -f $linux ]] || ! command -v grub-mkpasswd-pbkdf2 >/dev/null || ! command -v update-grub >/dev/null; then
+    echo "    Boot menu: not GRUB, left alone. Set a firmware (BIOS/UEFI) password instead."
+    return
+  fi
+  if [[ ! -s $pwfile ]]; then
+    ( umask 077; tr -dc 'a-z0-9' </dev/urandom | head -c 16 | sed 's/.\{4\}/&-/g; s/-$//' > "$pwfile" )
+  fi
+  chmod 0600 "$pwfile"
+  boot_password="$(cat "$pwfile")"
+  local hash
+  hash="$(printf '%s\n%s\n' "$boot_password" "$boot_password" | grub-mkpasswd-pbkdf2 | awk '/grub\.pbkdf2/ { print $NF }')"
+  [[ $hash == grub.pbkdf2.* ]] || { echo "    Boot menu: WARNING: could not make the password hash; left alone."; boot_password=""; return; }
+  undo_boot() {
+    rm -f /etc/grub.d/01_lfs_password "$ours" /etc/default/grub.d/lfs.cfg
+    chmod +x "$linux"
+    update-grub >/dev/null 2>&1 || true
+  }
+  sed 's/^CLASS="--class gnu-linux --class gnu --class os"$/CLASS="--class gnu-linux --class gnu --class os --unrestricted"/' "$linux" > "$ours"
+  if ! grep -q -- '--unrestricted"$' "$ours"; then
+    rm -f "$ours"
+    echo "    Boot menu: WARNING: this GRUB version looks different; left alone. Please report this."
+    boot_password=""; return
+  fi
+  chmod 0755 "$ours"
+  printf '#!/bin/sh\n%s\ncat <<EOF\nset superusers="parent"\npassword_pbkdf2 parent %s\nEOF\n' "$MARK" "$hash" > /etc/grub.d/01_lfs_password
+  chmod 0755 /etc/grub.d/01_lfs_password
+  install -d /etc/default/grub.d
+  printf '%s\nGRUB_DISABLE_RECOVERY=true\n' "$MARK" > /etc/default/grub.d/lfs.cfg
+  # Ubuntu's own script would make the same entries without --unrestricted.
+  # If an upgrade turns it back on, its entries come after ours, so starting
+  # normally still needs no password.
+  chmod -x "$linux"
+  if ! update-grub >/dev/null 2>&1; then
+    undo_boot; echo "    Boot menu: WARNING: update-grub failed; changes undone."; boot_password=""; return
+  fi
+  # Never leave a computer that needs the password just to start.
+  local first
+  first="$(grep -m1 '^menuentry ' /boot/grub/grub.cfg || true)"
+  if [[ "$first" != *--unrestricted* ]]; then
+    undo_boot; echo "    Boot menu: WARNING: the first entry would need the password; changes undone. Please report this."; boot_password=""; return
+  fi
+  echo "    Boot menu: password set, recovery mode removed"
+}
+setup_boot_password
+
 echo "==> Starting the agent"
 systemctl daemon-reload
 systemctl enable --now lfs-agent.service
@@ -108,6 +197,12 @@ systemctl restart lfs-agent.service
 echo
 echo "Done. '$CHILD' now needs a parent's approval to log in."
 echo
+if [[ -n "$boot_password" ]]; then
+  echo "Boot menu password (user 'parent'): $boot_password"
+  echo "Only needed to change how the computer starts. Once paired, the hub keeps it"
+  echo "under Computers > Boot password."
+  echo
+fi
 if [[ -s /etc/lfs/agent.json ]]; then
   echo "This computer is already paired with a hub."
 else

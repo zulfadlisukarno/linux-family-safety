@@ -174,7 +174,8 @@ pub fn http_app(state: AppState, https_port: u16) -> Router {
         .with_state(state)
 }
 
-/// Background housekeeping: drop requests whose computer went away.
+/// Background housekeeping: drop requests whose computer went away, and tell
+/// parents when a computer in use stops reporting.
 pub async fn housekeeping(state: AppState) {
     let mut tick = tokio::time::interval(std::time::Duration::from_secs(10));
     loop {
@@ -182,6 +183,22 @@ pub async fn housekeeping(state: AppState) {
         match db::expire_stale(&state.db).await {
             Ok(n) if n > 0 => state.notify(),
             Ok(_) => {}
+            Err(e) => tracing::warn!("housekeeping: {e}"),
+        }
+        let before = util::now() - db::QUIET_AFTER_SECS;
+        match db::take_new_quiet(&state.db, before).await {
+            Ok(list) => {
+                for dev in list {
+                    tracing::warn!(
+                        "{} stopped reporting while {} was logged in",
+                        dev.name,
+                        dev.logged_in
+                    );
+                    state.notify();
+                    let st = state.clone();
+                    tokio::spawn(async move { push::announce_quiet(&st, &dev).await });
+                }
+            }
             Err(e) => tracing::warn!("housekeeping: {e}"),
         }
     }

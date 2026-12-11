@@ -34,6 +34,7 @@ pub fn routes() -> Router<AppState> {
         .route("/computers/{id}/delete", post(delete_computer))
         .route("/computers/{id}/code", get(code_page))
         .route("/computers/{id}/code/reset", post(reset_code))
+        .route("/computers/{id}/recovery", get(recovery_page))
         .route("/computers/pairing/cancel", post(cancel_pairing))
         .route("/parents", get(parents_page).post(add_parent))
         .route("/account/passphrase", post(change_passphrase))
@@ -335,6 +336,13 @@ pub struct GrantView {
     pub left: String,
 }
 
+/// A computer in use that stopped reporting.
+pub struct QuietView {
+    pub device_name: String,
+    pub children: String,
+    pub since: String,
+}
+
 #[derive(Template)]
 #[template(path = "dashboard.html")]
 struct DashboardPage {
@@ -342,6 +350,7 @@ struct DashboardPage {
     nav: &'static str,
     pending: Vec<PendingView>,
     grants: Vec<GrantView>,
+    quiet: Vec<QuietView>,
     choices: Vec<Choice>,
     max_minutes: u32,
     has_children: bool,
@@ -353,11 +362,14 @@ struct DashboardPage {
 struct LiveFragment {
     pending: Vec<PendingView>,
     grants: Vec<GrantView>,
+    quiet: Vec<QuietView>,
     choices: Vec<Choice>,
     max_minutes: u32,
 }
 
-async fn live_data(st: &AppState) -> Result<(Vec<PendingView>, Vec<GrantView>), AppError> {
+type LiveData = (Vec<PendingView>, Vec<GrantView>, Vec<QuietView>);
+
+async fn live_data(st: &AppState) -> Result<LiveData, AppError> {
     let t = now();
     // One card per child: if a child waits on two computers, show the oldest.
     let mut seen = std::collections::HashSet::new();
@@ -388,7 +400,15 @@ async fn live_data(st: &AppState) -> Result<(Vec<PendingView>, Vec<GrantView>), 
             left: format_duration(g.until - t),
         })
         .collect();
-    Ok((pending, grants))
+    let mut quiet = Vec::new();
+    for d in db::quiet_devices(&st.db, t - db::QUIET_AFTER_SECS).await? {
+        quiet.push(QuietView {
+            children: crate::push::child_names(&st.db, &d.logged_in).await,
+            since: format_duration(t - d.last_seen.unwrap_or(t)),
+            device_name: d.name,
+        });
+    }
+    Ok((pending, grants, quiet))
 }
 
 fn choices() -> Vec<Choice> {
@@ -402,12 +422,13 @@ fn choices() -> Vec<Choice> {
 }
 
 async fn dashboard(State(st): State<AppState>, CurrentParent(me): CurrentParent) -> WebResult {
-    let (pending, grants) = live_data(&st).await?;
+    let (pending, grants, quiet) = live_data(&st).await?;
     render(DashboardPage {
         me: me.display_name,
         nav: "home",
         pending,
         grants,
+        quiet,
         choices: choices(),
         max_minutes: MAX_GRANT_MIN,
         has_children: !db::children(&st.db).await?.is_empty(),
@@ -416,10 +437,11 @@ async fn dashboard(State(st): State<AppState>, CurrentParent(me): CurrentParent)
 }
 
 async fn live(State(st): State<AppState>, _me: CurrentParent) -> WebResult {
-    let (pending, grants) = live_data(&st).await?;
+    let (pending, grants, quiet) = live_data(&st).await?;
     render(LiveFragment {
         pending,
         grants,
+        quiet,
         choices: choices(),
         max_minutes: MAX_GRANT_MIN,
     })
@@ -795,6 +817,22 @@ pub struct ComputerView {
     pub name: String,
     pub hostname: String,
     pub last_seen: String,
+    /// "Its clock is 12 min fast", when it is off by more than 2 minutes.
+    pub clock_warning: Option<String>,
+    pub has_recovery_password: bool,
+}
+
+fn clock_warning(offset: Option<i64>) -> Option<String> {
+    let off = offset?;
+    if off.abs() <= 120 {
+        return None;
+    }
+    let how = format_duration(off.abs());
+    Some(if off > 0 {
+        format!("Its clock is {how} fast.")
+    } else {
+        format!("Its clock is {how} slow.")
+    })
 }
 
 pub struct PairView {
@@ -828,6 +866,8 @@ async fn computers_view(st: &AppState, me: String) -> Result<ComputersPage, AppE
                 Some(s) => format!("last seen {} ago", format_duration(t - s)),
                 None => "not connected yet".into(),
             },
+            clock_warning: clock_warning(d.clock_offset),
+            has_recovery_password: d.has_recovery_password,
         })
         .collect();
     let pairing = db::active_pair_code(&st.db).await?.map(|c| PairView {
@@ -1081,4 +1121,34 @@ async fn reset_code(
     }
     db::reset_code_secret(&st.db, id).await?;
     back(&format!("/computers/{id}/code"))
+}
+
+// ---------- recovery password ----------
+
+#[derive(Template)]
+#[template(path = "recovery.html")]
+struct RecoveryPage {
+    me: String,
+    nav: &'static str,
+    name: String,
+    password: String,
+}
+
+async fn recovery_page(
+    State(st): State<AppState>,
+    CurrentParent(me): CurrentParent,
+    Path(id): Path<i64>,
+) -> WebResult {
+    let (Some(dev), Some(password)) = (
+        db::device(&st.db, id).await?,
+        db::recovery_password(&st.db, id).await?,
+    ) else {
+        return not_found();
+    };
+    render(RecoveryPage {
+        me: me.display_name,
+        nav: "computers",
+        name: dev.name,
+        password,
+    })
 }
