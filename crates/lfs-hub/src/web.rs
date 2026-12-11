@@ -29,8 +29,11 @@ pub fn routes() -> Router<AppState> {
         .route("/children/{id}/end", post(end_now))
         .route("/children", get(children_page).post(add_child))
         .route("/children/{id}/delete", post(delete_child))
+        .route("/children/{id}/offline", post(set_offline_rule))
         .route("/computers", get(computers_page).post(add_computer))
         .route("/computers/{id}/delete", post(delete_computer))
+        .route("/computers/{id}/code", get(code_page))
+        .route("/computers/{id}/code/reset", post(reset_code))
         .route("/computers/pairing/cancel", post(cancel_pairing))
         .route("/parents", get(parents_page).post(add_parent))
         .route("/account/passphrase", post(change_passphrase))
@@ -268,6 +271,10 @@ fn render<T: Template>(t: T) -> WebResult {
 
 fn render_status<T: Template>(code: StatusCode, t: T) -> WebResult {
     Ok((code, Html(t.render()?)).into_response())
+}
+
+fn not_found() -> WebResult {
+    Ok((StatusCode::NOT_FOUND, "Not found.").into_response())
 }
 
 fn back(to: &str) -> WebResult {
@@ -654,6 +661,8 @@ pub struct ChildView {
     pub id: i64,
     pub username: String,
     pub display_name: String,
+    pub offline_mode: String,
+    pub offline_minutes: i64,
 }
 
 #[derive(Template)]
@@ -677,6 +686,8 @@ async fn children_view(
             id: c.id,
             username: c.username,
             display_name: c.display_name,
+            offline_mode: c.offline_mode,
+            offline_minutes: c.offline_minutes,
         })
         .collect();
     Ok(ChildrenPage {
@@ -724,6 +735,46 @@ async fn add_child(
         &clean_name(&f.display_name).unwrap_or_default(),
     )
     .await?;
+    back("/children")
+}
+
+#[derive(Deserialize)]
+struct OfflineForm {
+    mode: String,
+    #[serde(default)]
+    minutes: String,
+}
+
+async fn set_offline_rule(
+    State(st): State<AppState>,
+    CurrentParent(me): CurrentParent,
+    Path(id): Path<i64>,
+    Form(f): Form<OfflineForm>,
+) -> WebResult {
+    let minutes = f
+        .minutes
+        .trim()
+        .parse::<u32>()
+        .ok()
+        .filter(|m| (1..=lfs_proto::MAX_GRANT_MIN).contains(m));
+    let (Some(mode), Some(minutes)) = (db::OFFLINE_MODES.iter().find(|m| **m == f.mode), minutes)
+    else {
+        return render_status(
+            StatusCode::BAD_REQUEST,
+            children_view(
+                &st,
+                me.display_name,
+                Some(format!(
+                    "Choose what to do, and minutes from 1 to {}.",
+                    lfs_proto::MAX_GRANT_MIN
+                )),
+            )
+            .await?,
+        );
+    };
+    if !db::set_offline_rule(&st.db, id, mode, minutes).await? {
+        return not_found();
+    }
     back("/children")
 }
 
@@ -961,4 +1012,73 @@ async fn change_passphrase(
     db::set_parent_passphrase(&st.db, me.id, &hash).await?;
     // That logged out every session, this one included: sign in again here.
     sign_in(&st, me.id).await
+}
+
+// ---------- parent codes ----------
+
+#[derive(Template)]
+#[template(path = "code.html")]
+struct CodePage {
+    me: String,
+    nav: &'static str,
+    name: String,
+    id: i64,
+    /// The QR code as an SVG image.
+    qr: String,
+    /// The secret, for typing into an app by hand, in groups of four.
+    secret: String,
+}
+
+async fn code_page(
+    State(st): State<AppState>,
+    CurrentParent(me): CurrentParent,
+    Path(id): Path<i64>,
+) -> WebResult {
+    let (Some(dev), Some(secret)) = (
+        db::device(&st.db, id).await?,
+        db::code_secret(&st.db, id).await?,
+    ) else {
+        return not_found();
+    };
+    let uri = lfs_net::totp::otpauth_uri("Family Safety", &dev.name, &secret);
+    let qr = qrcode::QrCode::new(uri.as_bytes())
+        .map(|q| {
+            q.render::<qrcode::render::svg::Color>()
+                .min_dimensions(220, 220)
+                .quiet_zone(true)
+                .build()
+        })
+        .unwrap_or_default();
+    // The renderer starts with an XML declaration, which doesn't belong inside HTML.
+    let qr = qr
+        .find("<svg")
+        .map(|i| qr[i..].to_owned())
+        .unwrap_or_default();
+    let b32 = lfs_net::totp::to_base32(&secret);
+    let secret = b32
+        .as_bytes()
+        .chunks(4)
+        .map(|c| String::from_utf8_lossy(c).into_owned())
+        .collect::<Vec<_>>()
+        .join(" ");
+    render(CodePage {
+        me: me.display_name,
+        nav: "computers",
+        name: dev.name,
+        id,
+        qr,
+        secret,
+    })
+}
+
+async fn reset_code(
+    State(st): State<AppState>,
+    _me: CurrentParent,
+    Path(id): Path<i64>,
+) -> WebResult {
+    if db::device(&st.db, id).await?.is_none() {
+        return not_found();
+    }
+    db::reset_code_secret(&st.db, id).await?;
+    back(&format!("/computers/{id}/code"))
 }

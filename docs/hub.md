@@ -60,9 +60,25 @@ The computer is paired once the hub lists it. A code works once; 5 wrong tries c
 - When a parent presses **End now**, the child gets a notification saying so before the screen locks.
 - Approved time survives a restart of the computer, and keeps running while it is off.
 
-If the hub can't be reached when a child logs in, the computer says so and a parent can still approve on that computer with `sudo lfs-agent approve <child> <minutes>`. When the hub is back, the computer tells it about that time within 10 seconds, so it shows under **Time left** and **End now** works for it.
+If the hub can't be reached when a child logs in, the computer follows that child's rule (see *When the hub can't be reached* below). A parent can always approve on that computer with `sudo lfs-agent approve <child> <minutes>`. When the hub is back, the computer tells it about time given while it was away within 10 seconds, so it shows under **Time left** and **End now** works for it.
 
 On a phone, use the browser's *Add to Home screen* to open the hub like an app.
+
+## When the hub can't be reached
+
+The hub might be switched off, or the Wi-Fi down. Under **Children**, choose for each child what their computers do then:
+
+- **Ask for a parent code** (the default). The login screen says it can't reach the hub and asks for a parent code. Type the code from your authenticator app and the child gets the minutes you set. Pressing Enter without a code waits for a parent to approve on the computer instead.
+- **Give time once a day, then ask for a code.** The first login of the day on each computer gets the minutes without a code; after that it asks for a code.
+- **Don't let them log in** until the hub is back. Time already given still counts.
+
+The minutes are 60 by default. Each computer keeps a copy of these rules, fetched from the hub every 30 seconds, so they work while the hub is down. A computer that has never reached the hub (just paired, still offline) waits for a parent to approve on it.
+
+**Set up parent codes once per computer:** under **Computers**, press **Parent code** next to the computer and scan the QR code with an authenticator app on your phone (Aegis, Google Authenticator, Microsoft Authenticator, 2FAS, …). The app shows a new 6-digit code every 30 seconds and needs no internet. Each parent can scan it on their own phone.
+
+- Each code works once. After 5 wrong codes in a row, code entry stops for 5 minutes.
+- Codes depend on the time, so the computer's clock must be right to within a minute. Ubuntu sets it automatically.
+- If a child may have seen the QR code or the key under it, press **Make a new code** on that page and scan the new one. The computer gets it the next time it reaches the hub.
 
 ## Phone notifications
 
@@ -99,6 +115,7 @@ Run the installer again with a newer build to upgrade; your data stays. `sudo ./
 - Pairing uses SPAKE2 with the 6-digit code, so someone on the network who sees the exchange learns nothing they can guess offline, and a fake hub can't pass the check without the code. The code also confirms the hub's certificate, so the computer then trusts only that certificate.
 - Each paired computer gets its own random key, stored hashed on the hub and readable only by root on the computer (`/etc/lfs/agent.json`). Removing a computer revokes its key.
 - Phone notifications are encrypted for each phone (Web Push, RFC 8291) and signed with the hub's own VAPID key, stored in its database. A push service that rejects a phone's subscription as gone makes the hub forget it.
+- Parent codes are standard TOTP (RFC 6238, SHA-1, 6 digits, 30 seconds) with a random 160-bit secret per computer. The hub keeps it in its database; the computer keeps it, with the rules, in `/var/lib/lfs-agent/offline.json`, readable only by root. Pairing again or `lfs-agent unpair` removes that file.
 - The hub is meant for your home network. Don't forward its ports from the internet.
 
 ## API for children's computers
@@ -113,6 +130,7 @@ Used by `lfs-agent` over HTTPS. Pairing calls need no key; every other call send
 | `POST /api/v1/device/more` `{"child":"aisyah","minutes":30}` | The child asks for more time from their desktop. Answers `pending` (with `request_id`) or `unknown_child`. |
 | `GET /api/v1/device/requests/{id}?wait=20` | Wait up to `wait` seconds (max 30) for the parent. Answers `pending`, `granted`, `denied`, `cancelled` or `expired`. |
 | `POST /api/v1/device/requests/{id}/cancel` | The child gave up waiting. |
+| `GET /api/v1/device/offline` | What to do when the hub can't be reached: `{"code_secret":"<base32>","children":[{"child":"aisyah","mode":"code","minutes":60}]}`. `mode` is `code`, `daily` or `block`. |
 | `GET /api/v1/device/grants` | Time left for every child, for enforcement. |
 | `POST /api/v1/device/local-grant` `{"child":"aisyah","remaining_secs":900}` | Time a parent approved on the computer while the hub was out of reach. The hub keeps whichever end is later. |
 

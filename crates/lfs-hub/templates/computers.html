@@ -17,7 +17,8 @@
 {% for c in computers %}
 <div class="card row">
   <p><b>{{ c.name }}</b> <span class="muted">· {% if !c.hostname.is_empty() %}{{ c.hostname }} · {% endif %}{{ c.last_seen }}</span></p>
-  <form method="post" action="/computers/{{ c.id }}/delete"><button class="no small">Remove</button></form>
+  <p class="buttons"><a class="button small" href="/computers/{{ c.id }}/code">Parent code</a>
+  <form method="post" action="/computers/{{ c.id }}/delete" class="inline"><button class="no small">Remove</button></form></p>
 </div>
 {% endfor %}
 <h2>Add a computer</h2>

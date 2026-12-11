@@ -1870,6 +1870,7 @@ dependencies = [
  "lfs-proto",
  "mdns-sd",
  "nix",
+ "qrcode",
  "rand 0.10.5",
  "rcgen",
  "rustls",
@@ -1890,10 +1891,12 @@ name = "lfs-net"
 version = "0.0.1"
 dependencies = [
  "base64 0.22.1",
+ "data-encoding",
  "hmac 0.13.0",
  "rustls",
  "serde",
  "serde_json",
+ "sha1 0.11.0",
  "sha2 0.11.3",
  "spake2",
 ]
@@ -2489,6 +2492,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "qrcode"
+version = "0.14.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d68782463e408eb1e668cf6152704bd856c78c5b6417adaee3203d8f4c1fc9ec"
+
+[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2856,6 +2865,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sha1"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aacc4cc499359472b4abe1bf11d0b12e688af9a805fa5e3016f9a386dc2d0214"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.3.2",
+ "digest 0.11.3",
+]
+
+[[package]]
 name = "sha2"
 version = "0.10.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3130,7 +3150,7 @@ dependencies = [
  "percent-encoding",
  "rand 0.8.8",
  "rsa 0.9.10",
- "sha1",
+ "sha1 0.10.7",
  "sha2 0.10.9",
  "smallvec",
  "sqlx-core",

@@ -14,9 +14,11 @@ client = ["dep:rustls"]
 
 [dependencies]
 base64 = "0.22"
+data-encoding = "2.6"
 hmac = "0.13"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"], optional = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
+sha1 = "0.11"
 sha2 = "0.11"
 spake2 = "0.4"

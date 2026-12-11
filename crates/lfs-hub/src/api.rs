@@ -11,6 +11,8 @@
 //! - `GET /api/v1/device/grants` → time left for every child, for enforcement
 //! - `POST /api/v1/device/local-grant` `{"child": "kid", "remaining_secs": 900}` → time a
 //!   parent approved on the computer while the hub was out of reach; the hub keeps the later end
+//! - `GET /api/v1/device/offline` → what to do when the hub can't be reached: this
+//!   computer's secret for parent codes and each child's rule
 
 use crate::{db, AppState};
 use axum::extract::{FromRequestParts, Path, Query, State};
@@ -29,6 +31,49 @@ pub fn routes() -> Router<AppState> {
         .route("/requests/{id}/cancel", post(cancel_request))
         .route("/grants", get(grants))
         .route("/local-grant", post(local_grant))
+        .route("/offline", get(offline))
+}
+
+/// What a computer does when it can't reach the hub.
+#[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
+pub struct OfflineSettings {
+    /// This computer's secret for parent codes (TOTP), base32.
+    pub code_secret: String,
+    pub children: Vec<OfflineRule>,
+}
+
+#[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
+pub struct OfflineRule {
+    pub child: String,
+    /// `code`, `daily` or `block`.
+    pub mode: String,
+    pub minutes: u32,
+}
+
+async fn offline(
+    State(st): State<AppState>,
+    CurrentDevice(dev): CurrentDevice,
+) -> Result<Json<OfflineSettings>, Response> {
+    let secret = db::code_secret(&st.db, dev.id)
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "unknown device"))?;
+    let children = db::children(&st.db)
+        .await
+        .map_err(internal)?
+        .into_iter()
+        .map(|c| OfflineRule {
+            child: c.username,
+            mode: c.offline_mode,
+            minutes: c
+                .offline_minutes
+                .clamp(1, i64::from(lfs_proto::MAX_GRANT_MIN)) as u32,
+        })
+        .collect();
+    Ok(Json(OfflineSettings {
+        code_secret: lfs_net::totp::to_base32(&secret),
+        children,
+    }))
 }
 
 /// The computer making the call.
