@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Parent code · Family Safety{% endblock %}
+{% block content %}
+<h1>Parent code for {{ name }}</h1>
+<p>If {{ name }} can't reach the hub, the login screen asks for a parent code. Set up an authenticator app once, and it shows a new code every 30 seconds, even with no internet.</p>
+<ol>
+  <li>On your phone, open an authenticator app such as Aegis, Google Authenticator, Microsoft Authenticator or 2FAS.</li>
+  <li>Add an account and scan this QR code.</li>
+</ol>
+<div class="qr">{{ qr|safe }}</div>
+<p class="muted">Can't scan? Choose to enter a key and type <code class="secret">{{ secret }}</code> (time-based).</p>
+<p>Each code works once. What it gives is set per child under <a href="/children">Children</a>. Keep this page away from children: anyone who scans it can make codes.</p>
+<h2>Start over</h2>
+<p class="muted">If a child may have seen this code, make a new one. Codes from the old one stop working within a minute, while {{ name }} can reach the hub.</p>
+<form method="post" action="/computers/{{ id }}/code/reset"><button class="no small">Make a new code</button></form>
+{% endblock %}

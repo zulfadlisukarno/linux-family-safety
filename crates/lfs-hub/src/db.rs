@@ -41,7 +41,13 @@ pub struct Child {
     pub id: i64,
     pub username: String,
     pub display_name: String,
+    /// `code`, `daily` or `block`: see migration 0005.
+    pub offline_mode: String,
+    pub offline_minutes: i64,
 }
+
+/// What a computer does for a child when the hub can't be reached.
+pub const OFFLINE_MODES: [&str; 3] = ["code", "daily", "block"];
 
 #[derive(Debug, Clone, FromRow)]
 pub struct Device {
@@ -199,13 +205,13 @@ pub async fn set_setting(db: &Db, key: &str, value: Option<&str>) -> DbResult<()
 // ---------- children ----------
 
 pub async fn children(db: &Db) -> DbResult<Vec<Child>> {
-    sqlx::query_as("SELECT id, username, display_name FROM children ORDER BY display_name")
+    sqlx::query_as("SELECT id, username, display_name, offline_mode, offline_minutes FROM children ORDER BY display_name")
         .fetch_all(db)
         .await
 }
 
 pub async fn child_by_username(db: &Db, username: &str) -> DbResult<Option<Child>> {
-    sqlx::query_as("SELECT id, username, display_name FROM children WHERE username = ?")
+    sqlx::query_as("SELECT id, username, display_name, offline_mode, offline_minutes FROM children WHERE username = ?")
         .bind(username)
         .fetch_optional(db)
         .await
@@ -220,6 +226,16 @@ pub async fn add_child(db: &Db, username: &str, display_name: &str) -> DbResult<
             .execute(db)
             .await?;
     Ok(r.last_insert_rowid())
+}
+
+pub async fn set_offline_rule(db: &Db, id: i64, mode: &str, minutes: u32) -> DbResult<bool> {
+    let r = sqlx::query("UPDATE children SET offline_mode = ?, offline_minutes = ? WHERE id = ?")
+        .bind(mode)
+        .bind(i64::from(minutes))
+        .bind(id)
+        .execute(db)
+        .await?;
+    Ok(r.rows_affected() > 0)
 }
 
 pub async fn delete_child(db: &Db, id: i64) -> DbResult<()> {
@@ -254,6 +270,46 @@ pub async fn delete_device(db: &Db, id: i64) -> DbResult<()> {
         .execute(db)
         .await?;
     Ok(())
+}
+
+pub async fn device(db: &Db, id: i64) -> DbResult<Option<Device>> {
+    sqlx::query_as("SELECT id, name, last_seen, hostname FROM devices WHERE id = ?")
+        .bind(id)
+        .fetch_optional(db)
+        .await
+}
+
+/// A computer's secret for parent codes, made now if it has none yet.
+/// `None` if there is no such computer.
+pub async fn code_secret(db: &Db, device_id: i64) -> DbResult<Option<Vec<u8>>> {
+    let fresh = new_code_secret();
+    sqlx::query("UPDATE devices SET code_secret = ? WHERE id = ? AND code_secret IS NULL")
+        .bind(&fresh)
+        .bind(device_id)
+        .execute(db)
+        .await?;
+    let s: Option<Option<String>> =
+        sqlx::query_scalar("SELECT code_secret FROM devices WHERE id = ?")
+            .bind(device_id)
+            .fetch_optional(db)
+            .await?;
+    Ok(s.flatten().and_then(|b| lfs_net::totp::from_base32(&b)))
+}
+
+/// Give a computer a new secret for parent codes; the old one stops working.
+pub async fn reset_code_secret(db: &Db, device_id: i64) -> DbResult<()> {
+    sqlx::query("UPDATE devices SET code_secret = ? WHERE id = ?")
+        .bind(new_code_secret())
+        .bind(device_id)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+fn new_code_secret() -> String {
+    let mut buf = [0u8; lfs_net::totp::SECRET_LEN];
+    rand::fill(&mut buf[..]);
+    lfs_net::totp::to_base32(&buf)
 }
 
 /// Look up a computer by its token, and note that it was seen.

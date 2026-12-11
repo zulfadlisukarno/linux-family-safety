@@ -110,10 +110,18 @@ impl HubLink {
     }
 }
 
+/// Fetch what to do when the hub can't be reached this often.
+const OFFLINE_EVERY: u32 = 3;
+
 /// Keep local grants in step with the hub, every few seconds.
 pub fn sync_loop(agent: Arc<Agent>, link: Arc<HubLink>) {
+    let mut round = 0u32;
     loop {
         if let Some(client) = link.client() {
+            if round.is_multiple_of(OFFLINE_EVERY) {
+                fetch_offline(&agent, &client);
+            }
+            round = round.wrapping_add(1);
             report_local_grants(&agent, &client);
             let r: io::Result<Vec<GrantEntry>> = client.call::<(), _>(
                 "GET",
@@ -142,6 +150,22 @@ pub fn sync_loop(agent: Arc<Agent>, link: Arc<HubLink>) {
             }
         }
         thread::sleep(SYNC_EVERY);
+    }
+}
+
+/// Keep the hub's rules for when it can't be reached.
+fn fetch_offline(agent: &Agent, client: &HubClient) {
+    let r: io::Result<crate::offline::Settings> = client.call::<(), _>(
+        "GET",
+        "/api/v1/device/offline",
+        None,
+        Duration::from_secs(10),
+    );
+    match r {
+        Ok(s) if lfs_net::totp::from_base32(&s.code_secret).is_some() => agent.offline.update(s),
+        Ok(_) => eprintln!("the hub sent a bad parent code secret"),
+        // An older hub without parent codes, or unreachable: keep what we have.
+        Err(_) => {}
     }
 }
 

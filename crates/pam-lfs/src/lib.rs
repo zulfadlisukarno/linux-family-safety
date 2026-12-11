@@ -93,8 +93,8 @@ impl Config {
 pub trait Ui {
     fn info(&self, msg: &str);
     fn error(&self, msg: &str);
-    /// Ask the child something. Returns false if they cancelled.
-    fn prompt(&self, msg: &str) -> bool;
+    /// Ask the child something. Returns what they typed, or `None` if they cancelled.
+    fn prompt(&self, msg: &str) -> Option<String>;
     fn log(&self, msg: &str);
 }
 
@@ -154,7 +154,7 @@ pub fn gate(cfg: &Config, login: &LoginInfo, is_child: io::Result<bool>, ui: &dy
             Step::Allow => return Outcome::Allow,
             Step::AskAgain if asked_again < cfg.ask_again => {
                 asked_again += 1;
-                if !ui.prompt(ASK_AGAIN_PROMPT) {
+                if ui.prompt(ASK_AGAIN_PROMPT).is_none() {
                     return Outcome::Deny;
                 }
                 ui.log(&format!("{} asks again", login.user));
@@ -166,7 +166,7 @@ pub fn gate(cfg: &Config, login: &LoginInfo, is_child: io::Result<bool>, ui: &dy
                 // login screen gives up by itself.
                 ui.log(&format!("{} has no asks left", login.user));
                 for _ in 0..HOLD_PROMPTS {
-                    if !ui.prompt(GO_BACK_PROMPT) {
+                    if ui.prompt(GO_BACK_PROMPT).is_none() {
                         break;
                     }
                 }
@@ -185,6 +185,9 @@ pub const GO_BACK_PROMPT: &str = "Ask again later. Press Escape to go back";
 const HOLD_PROMPTS: u32 = 50;
 
 const NO_ANSWER: &str = "No answer from a parent yet. Try again later.";
+
+/// Shown after [`Reply::AskCode`]: a parent code from their authenticator app.
+pub const CODE_PROMPT: &str = "Parent code (or press Enter to wait)";
 
 enum Step {
     Ignore,
@@ -224,7 +227,7 @@ fn ask(cfg: &Config, login: &LoginInfo, ui: &dyn Ui) -> Step {
         return unavailable(&e.to_string());
     }
 
-    let started = Instant::now();
+    let mut started = Instant::now();
     let mut reader = BufReader::new(stream);
     let mut announced = false;
     loop {
@@ -264,6 +267,21 @@ fn ask(cfg: &Config, login: &LoginInfo, ui: &dyn Ui) -> Step {
                     Step::Deny
                 };
             }
+            Ok(Some(Reply::AskCode { message })) => {
+                ui.info(&message);
+                let Some(code) = ui.prompt(CODE_PROMPT) else {
+                    return Step::Deny;
+                };
+                let code = Request::Code {
+                    code: code.trim().chars().take(32).collect(),
+                };
+                if let Err(e) = write_line(&mut writer, &code) {
+                    return unavailable(&e.to_string());
+                }
+                // Time spent typing doesn't count against waiting for a parent.
+                started = Instant::now();
+                announced = false;
+            }
             Ok(Some(Reply::TimedOut)) => {
                 ui.error(NO_ANSWER);
                 return Step::AskAgain;
@@ -301,10 +319,16 @@ impl Ui for PamUi<'_> {
     fn error(&self, msg: &str) {
         let _ = self.pamh.conv(Some(msg), PamMsgStyle::ERROR_MSG);
     }
-    fn prompt(&self, msg: &str) -> bool {
-        self.pamh
-            .conv(Some(msg), PamMsgStyle::PROMPT_ECHO_ON)
-            .is_ok()
+    fn prompt(&self, msg: &str) -> Option<String> {
+        match self.pamh.conv(Some(msg), PamMsgStyle::PROMPT_ECHO_ON) {
+            Ok(answer) => Some(
+                answer
+                    .and_then(|c| c.to_str().ok())
+                    .unwrap_or_default()
+                    .to_owned(),
+            ),
+            Err(_) => None,
+        }
     }
     fn log(&self, msg: &str) {
         if self.debug {
@@ -371,14 +395,19 @@ mod tests {
     use std::thread;
 
     /// Records what the child would see; answers `.1` prompts, then cancels.
+    /// Answers are taken from `.2` in order, then empty.
     #[derive(Default)]
-    struct Rec(RefCell<Vec<String>>, std::cell::Cell<u32>);
+    struct Rec(
+        RefCell<Vec<String>>,
+        std::cell::Cell<u32>,
+        RefCell<std::collections::VecDeque<String>>,
+    );
     impl Ui for Rec {
-        fn prompt(&self, m: &str) -> bool {
+        fn prompt(&self, m: &str) -> Option<String> {
             self.0.borrow_mut().push(format!("prompt: {m}"));
             let left = self.1.get();
             self.1.set(left.saturating_sub(1));
-            left > 0
+            (left > 0).then(|| self.2.borrow_mut().pop_front().unwrap_or_default())
         }
         fn info(&self, m: &str) {
             self.0.borrow_mut().push(format!("info: {m}"));
@@ -453,6 +482,104 @@ mod tests {
                 let _ = std::fs::remove_dir_all(&self.0);
             }
         }
+    }
+
+    /// A fake agent that asks for a code, checks what the module sends back
+    /// and answers each code with the next reply.
+    fn code_agent(answers: Vec<(&'static str, Reply)>) -> (tempdir::Dir, Config) {
+        let dir = tempdir::Dir::new();
+        let path = dir.path("agent.sock");
+        let listener = UnixListener::bind(&path).unwrap();
+        thread::spawn(move || {
+            let (s, _) = listener.accept().unwrap();
+            let mut r = BufReader::new(s.try_clone().unwrap());
+            let mut w = s;
+            let req: Request = read_line(&mut r).unwrap().unwrap();
+            assert!(matches!(req, Request::Login { .. }));
+            write_line(
+                &mut w,
+                &Reply::AskCode {
+                    message: "Can't reach the hub.".into(),
+                },
+            )
+            .unwrap();
+            for (want, reply) in answers {
+                let got: Request = read_line(&mut r).unwrap().unwrap();
+                assert_eq!(got, Request::Code { code: want.into() });
+                write_line(&mut w, &reply).unwrap();
+            }
+            thread::sleep(Duration::from_secs(5));
+        });
+        let cfg = Config {
+            socket: path,
+            ..Config::default()
+        };
+        (dir, cfg)
+    }
+
+    #[test]
+    fn parent_code_wrong_then_right() {
+        let (_d, cfg) = code_agent(vec![
+            (
+                "111111",
+                Reply::AskCode {
+                    message: "That code didn't work.".into(),
+                },
+            ),
+            (
+                "123456",
+                Reply::Granted {
+                    remaining_secs: 3600,
+                },
+            ),
+        ]);
+        let ui = Rec(
+            RefCell::default(),
+            5.into(),
+            RefCell::new([" 111111 ".to_owned(), "123456".to_owned()].into()),
+        );
+        assert_eq!(gate(&cfg, &login(), Ok(true), &ui), Outcome::Allow);
+        assert_eq!(
+            *ui.0.borrow(),
+            vec![
+                "info: Can't reach the hub.",
+                "prompt: Parent code (or press Enter to wait)",
+                "info: That code didn't work.",
+                "prompt: Parent code (or press Enter to wait)",
+            ]
+        );
+    }
+
+    #[test]
+    fn parent_code_skipped_then_approved_here() {
+        let (_d, cfg) = code_agent(vec![(
+            "",
+            Reply::Pending {
+                message: "Waiting for a parent to approve on this computer…".into(),
+            },
+        )]);
+        // After the code, the agent sends nothing more: the module waits.
+        let mut cfg = cfg;
+        cfg.timeout = Duration::from_millis(300);
+        cfg.refresh = Duration::from_millis(100);
+        let ui = Rec(RefCell::default(), 1.into(), Default::default());
+        assert_eq!(gate(&cfg, &login(), Ok(true), &ui), Outcome::Deny);
+        let msgs = ui.0.borrow();
+        assert_eq!(
+            msgs[2],
+            "info: Waiting for a parent to approve on this computer…"
+        );
+        assert_eq!(
+            msgs.last().unwrap(),
+            "error: No answer from a parent yet. Try again later."
+        );
+    }
+
+    #[test]
+    fn parent_code_cancelled() {
+        let (_d, cfg) = code_agent(vec![]);
+        let ui = Rec::default();
+        assert_eq!(gate(&cfg, &login(), Ok(true), &ui), Outcome::Deny);
     }
 
     #[test]
@@ -598,7 +725,7 @@ mod tests {
             Duration::ZERO,
         );
         cfg.ask_again = 3;
-        let ui = Rec(RefCell::default(), 1.into());
+        let ui = Rec(RefCell::default(), 1.into(), Default::default());
         assert_eq!(gate(&cfg, &login(), Ok(true), &ui), Outcome::Allow);
         assert_eq!(
             *ui.0.borrow(),
@@ -613,7 +740,7 @@ mod tests {
     fn ask_again_cancelled_or_used_up() {
         let (_d, mut cfg) = fake_agent_calls(vec![not_now(), not_now()], Duration::ZERO);
         cfg.ask_again = 1;
-        let ui = Rec(RefCell::default(), 5.into());
+        let ui = Rec(RefCell::default(), 5.into(), Default::default());
         assert_eq!(gate(&cfg, &login(), Ok(true), &ui), Outcome::Deny);
         let msgs = ui.0.borrow();
         let prompts: Vec<_> = msgs.iter().filter(|m| m.starts_with("prompt")).collect();
@@ -646,7 +773,7 @@ mod tests {
             Duration::ZERO,
         );
         cfg.ask_again = 3;
-        let ui = Rec(RefCell::default(), 5.into());
+        let ui = Rec(RefCell::default(), 5.into(), Default::default());
         assert_eq!(gate(&cfg, &login(), Ok(true), &ui), Outcome::Deny);
         assert!(!ui.0.borrow().iter().any(|m| m.starts_with("prompt")));
     }

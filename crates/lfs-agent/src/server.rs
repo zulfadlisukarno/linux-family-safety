@@ -1,6 +1,7 @@
 //! Unix socket server, timer thread and the shared agent state.
 
 use crate::hub::{self, HubLink, HubReply};
+use crate::offline::{self, CodeError, Offline, Plan};
 use crate::state::{saved_differs, Action, SavedGrant, State};
 use crate::{enforce, web, Options};
 use lfs_net::client::HubClient;
@@ -21,16 +22,32 @@ pub struct Agent {
     group: String,
     wait: Duration,
     hub: Option<Arc<HubLink>>,
+    pub offline: Offline,
+}
+
+/// What happened after asking the child for a parent code.
+enum CodeStep {
+    /// The login has its answer, or the child left.
+    Done,
+    /// No code: wait for a parent to approve on this computer.
+    WaitHere,
 }
 
 impl Agent {
-    pub fn new(group: String, wait: Duration, grace: Duration, hub: Option<Arc<HubLink>>) -> Self {
+    pub fn new(
+        group: String,
+        wait: Duration,
+        grace: Duration,
+        hub: Option<Arc<HubLink>>,
+        offline: Offline,
+    ) -> Self {
         Self {
             state: Mutex::new(State::new(grace)),
             changed: Condvar::new(),
             group,
             wait,
             hub,
+            offline,
         }
     }
 
@@ -91,7 +108,149 @@ impl Agent {
 
     /// Handle a login: answer straight away, or wait for a parent while
     /// the PAM module shows the waiting message.
-    fn login(self: &Arc<Self>, user: &str, service: &str, out: &mut UnixStream) -> io::Result<()> {
+    /// Give `minutes` on this computer, as a local grant the hub hears about later.
+    fn grant_here(
+        &self,
+        user: &str,
+        minutes: u32,
+        why: &str,
+        out: &mut UnixStream,
+    ) -> io::Result<()> {
+        let r = self.lock().approve(user, minutes, Instant::now());
+        self.notify();
+        match r {
+            Ok(left) => {
+                eprintln!("{user}: {minutes} min {why} (hub out of reach)");
+                write_line(
+                    out,
+                    &Reply::Granted {
+                        remaining_secs: left.as_secs(),
+                    },
+                )
+            }
+            Err(message) => write_line(out, &Reply::Error { message }),
+        }
+    }
+
+    /// Ask for a parent code until one works, the child gives up, or they
+    /// choose to wait for a parent here.
+    fn code_login(
+        &self,
+        user: &str,
+        minutes: u32,
+        reader: &mut BufReader<UnixStream>,
+        out: &mut UnixStream,
+    ) -> io::Result<CodeStep> {
+        let mut message: String =
+            "Can't reach the Family Safety hub. A parent can give you a code from their authenticator app."
+                .into();
+        // The login screen may sit at the question for minutes.
+        reader
+            .get_ref()
+            .set_read_timeout(Some(self.wait + Duration::from_secs(60)))?;
+        loop {
+            write_line(
+                out,
+                &Reply::AskCode {
+                    message: message.clone(),
+                },
+            )?;
+            let code = match read_line::<_, Request>(reader) {
+                Ok(Some(Request::Code { code })) => code,
+                Ok(Some(_)) => {
+                    write_line(
+                        out,
+                        &Reply::Error {
+                            message: "expected a code".into(),
+                        },
+                    )?;
+                    return Ok(CodeStep::Done);
+                }
+                // The login screen gave up.
+                Ok(None) | Err(_) => return Ok(CodeStep::Done),
+            };
+            if code.trim().is_empty() {
+                return Ok(CodeStep::WaitHere);
+            }
+            match self.offline.check_code(&code, offline::unix_now()) {
+                Ok(()) => {
+                    self.grant_here(user, minutes, "with a parent code", out)?;
+                    return Ok(CodeStep::Done);
+                }
+                Err(CodeError::Wrong) => {
+                    eprintln!("{user}: wrong parent code");
+                    message = "That code didn't work. Check it and try again.".into();
+                }
+                Err(CodeError::Locked(secs)) => {
+                    eprintln!("{user}: too many wrong parent codes");
+                    write_line(
+                        out,
+                        &Reply::Denied {
+                            message: format!(
+                                "Too many wrong codes. Try again in {}.",
+                                offline::wait_text(secs)
+                            ),
+                            can_ask_again: true,
+                        },
+                    )?;
+                    return Ok(CodeStep::Done);
+                }
+            }
+        }
+    }
+
+    /// The hub can't be reached: follow the child's rule for that. Returns
+    /// the message to show while waiting for a parent on this computer, or
+    /// `None` if the login has its answer.
+    fn hub_unreachable(
+        &self,
+        user: &str,
+        reader: &mut BufReader<UnixStream>,
+        out: &mut UnixStream,
+    ) -> io::Result<Option<String>> {
+        let waiting_here =
+            "Can't reach the Family Safety hub. A parent can approve on this computer.";
+        match self.offline.plan(user, &offline::today()) {
+            Plan::WaitHere => Ok(Some(waiting_here.into())),
+            Plan::Block => {
+                eprintln!("{user}: hub out of reach, logins blocked");
+                write_line(
+                    out,
+                    &Reply::Denied {
+                        message: "Can't reach the Family Safety hub. Try again later.".into(),
+                        can_ask_again: true,
+                    },
+                )?;
+                Ok(None)
+            }
+            Plan::Daily { minutes } => {
+                self.grant_here(user, minutes, "for today", out)?;
+                Ok(None)
+            }
+            Plan::Code { minutes } => {
+                if let Some(secs) = self.offline.locked_for(offline::unix_now()) {
+                    return Ok(Some(format!(
+                        "Can't reach the Family Safety hub. Too many wrong codes: try a code again in {}, or a parent can approve on this computer.",
+                        offline::wait_text(secs)
+                    )));
+                }
+                Ok(match self.code_login(user, minutes, reader, out)? {
+                    CodeStep::Done => None,
+                    CodeStep::WaitHere => {
+                        Some("Waiting for a parent to approve on this computer…".into())
+                    }
+                })
+            }
+        }
+    }
+
+    fn login(
+        self: &Arc<Self>,
+        user: &str,
+        service: &str,
+        reader: &mut BufReader<UnixStream>,
+        out: &mut UnixStream,
+    ) -> io::Result<()> {
         let managed = lfs_proto::is_valid_username(user)
             && lfs_proto::is_member(user, &self.group).unwrap_or(true);
         if !managed {
@@ -145,11 +304,10 @@ impl Agent {
                     );
                 }
                 Ok(other) => eprintln!("unexpected answer from the hub: {other:?}"),
-                Err(_) => {
-                    message =
-                        "Can't reach the Family Safety hub. A parent can approve on this computer."
-                            .into();
-                }
+                Err(_) => match self.hub_unreachable(user, reader, out)? {
+                    Some(m) => message = m,
+                    None => return Ok(()),
+                },
             }
         }
 
@@ -217,11 +375,20 @@ impl Agent {
     fn handle(self: &Arc<Self>, stream: UnixStream) -> io::Result<()> {
         stream.set_read_timeout(Some(Duration::from_secs(5)))?;
         let mut out = stream.try_clone()?;
-        let Some(req) = read_line::<_, Request>(&mut BufReader::new(stream))? else {
+        let mut reader = BufReader::new(stream);
+        let Some(req) = read_line::<_, Request>(&mut reader)? else {
             return Ok(());
         };
         match req {
-            Request::Login { user, service, .. } => self.login(&user, &service, &mut out),
+            Request::Login { user, service, .. } => {
+                self.login(&user, &service, &mut reader, &mut out)
+            }
+            Request::Code { .. } => write_line(
+                &mut out,
+                &Reply::Error {
+                    message: "a code only follows a login".into(),
+                },
+            ),
             Request::Approve { user, minutes } => {
                 write_line(&mut out, &self.approve(&user, minutes))
             }
@@ -367,6 +534,7 @@ pub fn run(opts: Options) -> io::Result<()> {
         opts.wait,
         opts.grace,
         Some(link.clone()),
+        Offline::load(Some(opts.offline_file.clone().into())),
     ));
     let grants_file = Path::new(&opts.grants_file).to_owned();
     let saved = load_grants(&grants_file);
@@ -485,4 +653,159 @@ pub fn run(opts: Options) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::offline::{Mode, Rule, Settings};
+    use lfs_net::totp;
+
+    const SECRET: &[u8] = b"12345678901234567890";
+
+    fn agent(mode: Mode, minutes: u32) -> Arc<Agent> {
+        let off = Offline::load(None);
+        off.update(Settings {
+            code_secret: totp::to_base32(SECRET),
+            children: vec![Rule {
+                child: "kid".into(),
+                mode,
+                minutes,
+            }],
+        });
+        Arc::new(Agent::new(
+            "lfs-children".into(),
+            Duration::from_secs(5),
+            Duration::from_secs(60),
+            None,
+            off,
+        ))
+    }
+
+    /// Run `hub_unreachable` for "kid" as the PAM side would see it.
+    fn start(
+        a: &Arc<Agent>,
+    ) -> (
+        thread::JoinHandle<Option<String>>,
+        BufReader<UnixStream>,
+        UnixStream,
+    ) {
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        let a = a.clone();
+        let h = thread::spawn(move || {
+            let mut out = theirs.try_clone().unwrap();
+            let mut reader = BufReader::new(theirs);
+            a.hub_unreachable("kid", &mut reader, &mut out).unwrap()
+        });
+        (h, BufReader::new(ours.try_clone().unwrap()), ours)
+    }
+
+    fn next(r: &mut BufReader<UnixStream>) -> Reply {
+        read_line(r).unwrap().unwrap()
+    }
+
+    fn send_code(w: &mut UnixStream, code: &str) {
+        write_line(w, &Request::Code { code: code.into() }).unwrap();
+    }
+
+    #[test]
+    fn parent_code_gives_time_once() {
+        let a = agent(Mode::Code, 45);
+        let (h, mut r, mut w) = start(&a);
+        assert!(
+            matches!(next(&mut r), Reply::AskCode { message } if message.starts_with("Can't reach"))
+        );
+        send_code(&mut w, "000000");
+        assert!(
+            matches!(next(&mut r), Reply::AskCode { message } if message.contains("didn't work"))
+        );
+        let now = offline::unix_now();
+        let good = totp::format_code(totp::code_at(SECRET, totp::step(now)));
+        send_code(&mut w, &good);
+        match next(&mut r) {
+            Reply::Granted { remaining_secs } => assert!((2690..=2700).contains(&remaining_secs)),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(h.join().unwrap(), None);
+        let local = a.lock().local_grants(Instant::now());
+        assert_eq!(local.len(), 1, "reported to the hub later as local time");
+
+        // The same code again: refused.
+        let (h, mut r, mut w) = start(&a);
+        next(&mut r);
+        send_code(&mut w, &good);
+        assert!(
+            matches!(next(&mut r), Reply::AskCode { message } if message.contains("didn't work"))
+        );
+        // Enter with no code: wait for a parent here.
+        send_code(&mut w, "");
+        assert_eq!(
+            h.join().unwrap().as_deref(),
+            Some("Waiting for a parent to approve on this computer…")
+        );
+    }
+
+    #[test]
+    fn too_many_wrong_codes() {
+        let a = agent(Mode::Code, 30);
+        let (h, mut r, mut w) = start(&a);
+        next(&mut r);
+        for _ in 1..offline::MAX_FAILS {
+            send_code(&mut w, "000000");
+            assert!(matches!(next(&mut r), Reply::AskCode { .. }));
+        }
+        send_code(&mut w, "000000");
+        assert!(matches!(
+            next(&mut r),
+            Reply::Denied { message, can_ask_again: true } if message == "Too many wrong codes. Try again in 5 minutes."
+        ));
+        assert_eq!(h.join().unwrap(), None);
+        // Next login: no code question while stopped.
+        let (h, _r, _w) = start(&a);
+        assert!(h.join().unwrap().unwrap().contains("Too many wrong codes"));
+    }
+
+    #[test]
+    fn daily_then_code() {
+        let a = agent(Mode::Daily, 20);
+        let (h, mut r, _w) = start(&a);
+        assert!(matches!(next(&mut r), Reply::Granted { remaining_secs } if remaining_secs > 1190));
+        assert_eq!(h.join().unwrap(), None);
+        let (h, mut r, w) = start(&a);
+        assert!(matches!(next(&mut r), Reply::AskCode { .. }));
+        drop(w.shutdown(std::net::Shutdown::Both));
+        assert_eq!(h.join().unwrap(), None, "the login screen gave up");
+    }
+
+    #[test]
+    fn blocked() {
+        let a = agent(Mode::Block, 60);
+        let (h, mut r, _w) = start(&a);
+        assert!(matches!(
+            next(&mut r),
+            Reply::Denied {
+                can_ask_again: true,
+                ..
+            }
+        ));
+        assert_eq!(h.join().unwrap(), None);
+        assert!(a.lock().local_grants(Instant::now()).is_empty());
+    }
+
+    #[test]
+    fn never_synced_waits_here() {
+        let a = Arc::new(Agent::new(
+            "g".into(),
+            Duration::from_secs(5),
+            Duration::from_secs(60),
+            None,
+            Offline::load(None),
+        ));
+        let (h, _r, _w) = start(&a);
+        assert!(h
+            .join()
+            .unwrap()
+            .unwrap()
+            .contains("approve on this computer"));
+    }
 }

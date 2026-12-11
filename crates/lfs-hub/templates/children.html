@@ -5,11 +5,25 @@
 {% if let Some(e) = error %}<p class="error" role="alert">{{ e }}</p>{% endif %}
 {% if children.is_empty() %}<p class="muted">No children yet.</p>{% endif %}
 {% for c in children %}
-<div class="card row">
-  <p><b>{{ c.display_name }}</b> <span class="muted">· logs in as <code>{{ c.username }}</code></span></p>
-  <form method="post" action="/children/{{ c.id }}/delete"><button class="no small">Remove</button></form>
+<div class="card">
+  <div class="split">
+    <p><b>{{ c.display_name }}</b> <span class="muted">· logs in as <code>{{ c.username }}</code></span></p>
+    <form method="post" action="/children/{{ c.id }}/delete"><button class="no small">Remove</button></form>
+  </div>
+  <form method="post" action="/children/{{ c.id }}/offline" class="offline">
+    <label>When the hub can't be reached
+      <select name="mode">
+        <option value="code"{% if c.offline_mode == "code" %} selected{% endif %}>Ask for a parent code</option>
+        <option value="daily"{% if c.offline_mode == "daily" %} selected{% endif %}>Give time once a day, then ask for a code</option>
+        <option value="block"{% if c.offline_mode == "block" %} selected{% endif %}>Don't let them log in</option>
+      </select>
+    </label>
+    <label>Minutes <input name="minutes" type="number" inputmode="numeric" min="1" max="1440" value="{{ c.offline_minutes }}" required></label>
+    <button class="small">Save</button>
+  </form>
 </div>
 {% endfor %}
+{% if !children.is_empty() %}<p class="muted">A parent code comes from the authenticator app you set up under <a href="/computers">Computers</a>, and gives the minutes shown. Once a day gives those minutes without a code, on each computer.</p>{% endif %}
 <h2>Add a child</h2>
 <form method="post" action="/children" class="stack">
   <label>Name <input name="display_name" maxlength="40" required></label>

@@ -21,6 +21,7 @@ use spake2::{Ed25519Group, Identity, Password, Spake2};
 
 #[cfg(feature = "client")]
 pub mod client;
+pub mod totp;
 
 /// The name in the hub's HTTPS certificate that agents check, whatever
 /// address they reach the hub at (IP addresses at home change).

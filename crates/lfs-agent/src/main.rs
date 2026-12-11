@@ -9,12 +9,14 @@
 //!   lfs-agent run [--socket PATH] [--group NAME] [--listen ADDR] [--key-file PATH]
 //!                 [--wait SECONDS] [--grace SECONDS]
 //!                 [--config PATH] [--grants-file PATH] [--user-socket PATH]
+//!                 [--offline-file PATH]
 //!   lfs-agent status | approve USER MINUTES | deny USER | revoke USER   [--socket PATH]
 //!   lfs-agent pair [--hub ADDRESS] [--code CODE] | unpair   [--config PATH]
 
 mod config;
 mod enforce;
 mod hub;
+mod offline;
 mod pair;
 mod server;
 mod state;
@@ -36,6 +38,7 @@ pub struct Options {
     pub grace: Duration,
     pub config: String,
     pub grants_file: String,
+    pub offline_file: String,
     pub hub: Option<String>,
     pub code: Option<String>,
 }
@@ -52,6 +55,7 @@ impl Default for Options {
             grace: Duration::from_secs(60),
             config: config::DEFAULT_PATH.into(),
             grants_file: "/var/lib/lfs-agent/grants.json".into(),
+            offline_file: offline::DEFAULT_PATH.into(),
             hub: None,
             code: None,
         }
@@ -60,7 +64,7 @@ impl Default for Options {
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage:\n  lfs-agent run [--socket PATH] [--group NAME] [--listen ADDR] [--key-file PATH] [--wait SECS] [--grace SECS] [--config PATH] [--grants-file PATH] [--user-socket PATH]\n  lfs-agent status | approve USER MINUTES | deny USER | revoke USER  [--socket PATH]\n  lfs-agent pair [--hub ADDRESS] [--code CODE] | unpair  [--config PATH]"
+        "usage:\n  lfs-agent run [--socket PATH] [--group NAME] [--listen ADDR] [--key-file PATH] [--wait SECS] [--grace SECS] [--config PATH] [--grants-file PATH] [--user-socket PATH] [--offline-file PATH]\n  lfs-agent status | approve USER MINUTES | deny USER | revoke USER  [--socket PATH]\n  lfs-agent pair [--hub ADDRESS] [--code CODE] | unpair  [--config PATH]"
     );
     ExitCode::from(2)
 }
@@ -103,6 +107,10 @@ fn main() -> ExitCode {
             },
             "--grants-file" => match value() {
                 Some(v) => opts.grants_file = v,
+                None => return usage(),
+            },
+            "--offline-file" => match value() {
+                Some(v) => opts.offline_file = v,
                 None => return usage(),
             },
             "--hub" => match value() {
@@ -154,7 +162,11 @@ fn main() -> ExitCode {
                 pair::unpair(path)
             };
             return match r {
-                Ok(()) => ExitCode::SUCCESS,
+                Ok(()) => {
+                    // Rules and the parent code secret belong to the old pairing.
+                    offline::forget(std::path::Path::new(&opts.offline_file));
+                    ExitCode::SUCCESS
+                }
                 Err(e) => {
                     eprintln!("lfs-agent: {e}");
                     ExitCode::FAILURE

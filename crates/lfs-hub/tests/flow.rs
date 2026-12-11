@@ -980,3 +980,98 @@ async fn hub_serves_the_app_files() {
     // Needs a signed-in parent.
     assert_ne!(hub.get("/push/key").await.status, StatusCode::OK);
 }
+
+#[tokio::test]
+async fn offline_rules_and_parent_codes() {
+    let mut hub = Hub::new().await;
+    hub.set_up().await;
+    hub.post("/children", "username=kid&display_name=Kid").await;
+    let token = hub.add_computer("Study+PC").await;
+
+    let (s, _) = hub.call("GET", "/api/v1/device/offline", None, None).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+    let (s, v) = hub.api("GET", "/api/v1/device/offline", &token, None).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let secret = v["code_secret"].as_str().unwrap().to_owned();
+    assert_eq!(
+        lfs_net::totp::from_base32(&secret).unwrap().len(),
+        lfs_net::totp::SECRET_LEN
+    );
+    assert_eq!(
+        v["children"],
+        json!([{"child": "kid", "mode": "code", "minutes": 60}])
+    );
+    let (_, again) = hub.api("GET", "/api/v1/device/offline", &token, None).await;
+    assert_eq!(again["code_secret"], secret, "the secret stays the same");
+
+    // A parent changes the rule on the Children page.
+    let kid = db::child_by_username(&hub.state.db, "kid")
+        .await
+        .unwrap()
+        .unwrap();
+    let page = hub.get("/children").await.body;
+    assert!(page.contains("Ask for a parent code"), "{page}");
+    for bad in [
+        "mode=bogus&minutes=30",
+        "mode=daily&minutes=0",
+        "mode=daily&minutes=2000",
+        "mode=daily",
+    ] {
+        let r = hub
+            .post(&format!("/children/{}/offline", kid.id), bad)
+            .await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+    let r = hub
+        .post("/children/9999/offline", "mode=block&minutes=30")
+        .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = hub
+        .post(
+            &format!("/children/{}/offline", kid.id),
+            "mode=daily&minutes=45",
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
+    let (_, v) = hub.api("GET", "/api/v1/device/offline", &token, None).await;
+    assert_eq!(
+        v["children"],
+        json!([{"child": "kid", "mode": "daily", "minutes": 45}])
+    );
+    assert!(hub
+        .get("/children")
+        .await
+        .body
+        .contains("value=\"daily\" selected"));
+
+    // The QR code page for the computer.
+    let dev = db::devices(&hub.state.db).await.unwrap().remove(0);
+    let computers = hub.get("/computers").await.body;
+    assert!(computers.contains(&format!("/computers/{}/code", dev.id)));
+    let r = hub.get(&format!("/computers/{}/code", dev.id)).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(
+        r.body.contains("<svg") && !r.body.contains("<?xml"),
+        "{}",
+        r.body
+    );
+    assert!(r.body.contains(&secret[..4]), "the secret for typing in");
+    assert_eq!(
+        hub.get("/computers/9999/code").await.status,
+        StatusCode::NOT_FOUND
+    );
+
+    // Making a new one changes what the computer gets.
+    let r = hub
+        .post(&format!("/computers/{}/code/reset", dev.id), "")
+        .await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER);
+    let (_, v) = hub.api("GET", "/api/v1/device/offline", &token, None).await;
+    assert_ne!(v["code_secret"], secret);
+
+    // Signed out: no QR code.
+    hub.cookie = None;
+    let r = hub.get(&format!("/computers/{}/code", dev.id)).await;
+    assert_ne!(r.status, StatusCode::OK);
+    assert!(!r.body.contains("<svg"));
+}

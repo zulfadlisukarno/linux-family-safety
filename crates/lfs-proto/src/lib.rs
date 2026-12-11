@@ -48,6 +48,10 @@ pub enum Request {
     Revoke { user: String },
     /// Show waiting requests and active grants.
     Status,
+    /// Sent by the PAM module after [`Reply::AskCode`], on the same
+    /// connection: the parent code the child typed. Empty means "no code,
+    /// wait for a parent on this computer".
+    Code { code: String },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -70,6 +74,11 @@ pub enum Reply {
         /// as opposed to a refusal that asking again won't change.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         can_ask_again: bool,
+    },
+    /// The hub can't be reached: ask the child for a parent code, then send
+    /// [`Request::Code`] on the same connection. Another line follows.
+    AskCode {
+        message: String,
     },
     /// Nobody answered in time.
     TimedOut,
@@ -241,6 +250,24 @@ mod tests {
         );
         let q: UserRequest = serde_json::from_str(r#"{"op":"ask_more","minutes":15}"#).unwrap();
         assert_eq!(q, UserRequest::AskMore { minutes: 15 });
+    }
+
+    #[test]
+    fn code_messages() {
+        let r = Reply::AskCode {
+            message: "m".into(),
+        };
+        assert_eq!(
+            serde_json::to_string(&r).unwrap(),
+            r#"{"status":"ask_code","message":"m"}"#
+        );
+        let q: Request = serde_json::from_str(r#"{"op":"code","code":"123456"}"#).unwrap();
+        assert_eq!(
+            q,
+            Request::Code {
+                code: "123456".into()
+            }
+        );
     }
 
     #[test]

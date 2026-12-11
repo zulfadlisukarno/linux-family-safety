@@ -120,10 +120,11 @@ Let the session start, then `lfs-agent` immediately locks it through logind (`Lo
 
 ## 8. When the hub is unreachable
 
-Configurable per child:
-- **Offline code (default):** the parent app shows a rotating 6-digit code (TOTP shared with the agent at pairing). Typing it on the child PC grants a chosen amount of time.
-- **Default allowance:** grant N minutes automatically.
+Configurable per child on the hub (step 3), cached on each computer:
+- **Parent code (default):** a TOTP secret per computer (RFC 6238), made by the hub and shown as a QR code for any authenticator app; the computer fetches it over its authenticated link. At login the PAM module asks for the code (`Reply::AskCode`, answered with `Request::Code` on the same connection). A right code gives the child's minutes as a local grant, reported to the hub later. Codes work once (the used time step is remembered); 5 wrong codes stop entry for 5 minutes.
+- **Daily allowance:** N minutes once a day per computer without a code, then as above.
 - **Block:** no login until the hub is back.
+- `sudo lfs-agent approve` on the computer always works.
 
 ## 9. Repository layout (planned)
 
