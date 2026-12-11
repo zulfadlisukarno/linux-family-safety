@@ -68,7 +68,14 @@ struct Data {
     /// Unix time until which code entry is stopped.
     #[serde(default)]
     locked_until: u64,
+    /// The latest clock time seen when a daily allowance was given. A clock
+    /// behind this was set back, so no daily allowance is given then.
+    #[serde(default)]
+    latest_seen: u64,
 }
+
+/// How far behind `latest_seen` the clock may be before it counts as set back.
+const CLOCK_SLACK: u64 = 5 * 60;
 
 /// What to do for a child at login while the hub is out of reach.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -152,8 +159,9 @@ impl Offline {
     }
 
     /// Decide what to do for `user`, who is logging in while the hub is out
-    /// of reach. `today` is the local date; a daily allowance is used up here.
-    pub fn plan(&self, user: &str, today: &str) -> Plan {
+    /// of reach. `today` is the local date and `unix` the clock's time; a
+    /// daily allowance is used up here.
+    pub fn plan(&self, user: &str, today: &str, unix: u64) -> Plan {
         let mut d = self.lock();
         let Some(s) = &d.settings else {
             return Plan::WaitHere;
@@ -170,8 +178,13 @@ impl Offline {
             Mode::Daily if d.daily_used.get(user).map(String::as_str) == Some(today) => {
                 Plan::Code { minutes }
             }
+            Mode::Daily if unix + CLOCK_SLACK < d.latest_seen => {
+                eprintln!("the clock was set back: asking for a parent code instead");
+                Plan::Code { minutes }
+            }
             Mode::Daily => {
                 d.daily_used.insert(user.to_owned(), today.to_owned());
+                d.latest_seen = d.latest_seen.max(unix);
                 self.save(&d);
                 Plan::Daily { minutes }
             }
@@ -297,7 +310,7 @@ mod tests {
     #[test]
     fn no_settings_waits_here() {
         let o = Offline::load(None);
-        assert_eq!(o.plan("kid", "2026-12-12"), Plan::WaitHere);
+        assert_eq!(o.plan("kid", "2026-12-12", T), Plan::WaitHere);
         assert_eq!(o.check_code(&code(T), T), Err(CodeError::Wrong));
     }
 
@@ -321,12 +334,17 @@ mod tests {
                 minutes: 30,
             },
         ]));
-        assert_eq!(o.plan("a", "2026-12-12"), Plan::Block);
-        assert_eq!(o.plan("b", "2026-12-12"), Plan::Daily { minutes: 45 });
-        assert_eq!(o.plan("b", "2026-12-12"), Plan::Code { minutes: 45 });
-        assert_eq!(o.plan("b", "2026-12-13"), Plan::Daily { minutes: 45 });
-        assert_eq!(o.plan("c", "2026-12-12"), Plan::Code { minutes: 30 });
-        assert_eq!(o.plan("new", "2026-12-12"), Plan::Code { minutes: 60 });
+        assert_eq!(o.plan("a", "2026-12-12", T), Plan::Block);
+        assert_eq!(o.plan("b", "2026-12-12", T), Plan::Daily { minutes: 45 });
+        assert_eq!(o.plan("b", "2026-12-12", T), Plan::Code { minutes: 45 });
+        assert_eq!(o.plan("b", "2026-12-13", T), Plan::Daily { minutes: 45 });
+        assert_eq!(o.plan("c", "2026-12-12", T), Plan::Code { minutes: 30 });
+        assert_eq!(o.plan("new", "2026-12-12", T), Plan::Code { minutes: 60 });
+        // Clock set back a day after a daily allowance: no second one.
+        assert_eq!(
+            o.plan("b", "2026-12-11", T - 86_400),
+            Plan::Code { minutes: 45 }
+        );
     }
 
     #[test]

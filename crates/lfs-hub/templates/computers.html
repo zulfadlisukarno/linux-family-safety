@@ -16,8 +16,9 @@
 {% if computers.is_empty() %}<p class="muted">No computers yet.</p>{% endif %}
 {% for c in computers %}
 <div class="card row">
-  <p><b>{{ c.name }}</b> <span class="muted">· {% if !c.hostname.is_empty() %}{{ c.hostname }} · {% endif %}{{ c.last_seen }}</span></p>
-  <p class="buttons"><a class="button small" href="/computers/{{ c.id }}/code">Parent code</a>
+  <p><b>{{ c.name }}</b> <span class="muted">· {% if !c.hostname.is_empty() %}{{ c.hostname }} · {% endif %}{{ c.last_seen }}</span>{% if let Some(w) = c.clock_warning %} <span class="error">{{ w }} Parent codes and time may be wrong there.</span>{% endif %}</p>
+  <p class="buttons"><a class="button small" href="/computers/{{ c.id }}/code">Parent code</a>{% if c.has_recovery_password %}
+  <a class="button small" href="/computers/{{ c.id }}/recovery">Boot password</a>{% endif %}
   <form method="post" action="/computers/{{ c.id }}/delete" class="inline"><button class="no small">Remove</button></form></p>
 </div>
 {% endfor %}

@@ -126,6 +126,13 @@ Configurable per child on the hub (step 3), cached on each computer:
 - **Block:** no login until the hub is back.
 - `sudo lfs-agent approve` on the computer always works.
 
+## 8a. Hardening (step 3)
+
+- PAM gate on `gdm-*`, `login` and `su` (`su-l` includes `su`); SSH refused for the children's group; GDM automatic/timed login turned off for children.
+- GRUB: `superusers` with a PBKDF2 password, recovery entries off (`GRUB_DISABLE_RECOVERY`), and normal entries `--unrestricted` through a copy of `10_linux` (`09_lfs_linux`), with the original made non-executable. Not editing the distro's conffile means a GRUB upgrade can't make normal boot need the password; the installer also refuses to leave a first entry that needs it. The password is stored root-only on the computer and sent once to the hub.
+- The agent reports logged-in children every sync and says when it stops (SIGTERM). The hub alerts parents once when a computer in use goes quiet for 90 s.
+- Clock: grants run on the monotonic clock; saved grants also store the seconds left, which caps them on restore; the daily allowance needs the clock to be no earlier than when it was last given; the hub shows clock drift.
+
 ## 9. Repository layout (planned)
 
 ```

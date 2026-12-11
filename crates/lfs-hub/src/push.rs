@@ -254,6 +254,47 @@ pub fn announce_request(st: &AppState, request_id: i64) {
     });
 }
 
+/// The children's names for a computer's `logged_in` list.
+pub async fn child_names(db: &db::Db, logged_in: &str) -> String {
+    let mut names = Vec::new();
+    for u in logged_in.split(',').filter(|u| !u.is_empty()) {
+        match db::child_by_username(db, u).await {
+            Ok(Some(c)) => names.push(c.display_name),
+            _ => names.push(u.to_owned()),
+        }
+    }
+    match names.len() {
+        0 => String::new(),
+        1 => names.remove(0),
+        _ => {
+            let last = names.pop().unwrap_or_default();
+            format!("{} and {last}", names.join(", "))
+        }
+    }
+}
+
+pub fn quiet_message(device_id: i64, device: &str, children: &str) -> PushMessage {
+    PushMessage {
+        title: format!("{device} stopped reporting"),
+        body: format!(
+            "{children} was using it. It may have lost its network, or Family Safety was stopped. Time already given still runs out there."
+        ),
+        tag: format!("quiet-{device_id}"),
+        request_id: None,
+        minutes: None,
+    }
+}
+
+/// Tell parents a computer in use stopped reporting.
+pub async fn announce_quiet(st: &AppState, dev: &db::Device) {
+    let Some(pusher) = st.pusher.clone() else {
+        return;
+    };
+    let who = child_names(&st.db, &dev.logged_in).await;
+    let msg = quiet_message(dev.id, &dev.name, &who);
+    pusher.send_all(&st.db, None, &msg).await;
+}
+
 pub type SharedPusher = Option<Arc<Pusher>>;
 
 #[cfg(test)]

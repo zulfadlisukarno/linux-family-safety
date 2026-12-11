@@ -54,6 +54,11 @@ pub struct SavedGrant {
     pub until: u64,
     #[serde(default)]
     pub from_hub: bool,
+    /// Seconds left when this was written. On restore, never more than this
+    /// is given back, so setting the clock back while the computer is off
+    /// can't add time. 0 in files from older versions.
+    #[serde(default)]
+    pub left: u64,
 }
 
 fn unix_secs(t: SystemTime) -> u64 {
@@ -391,6 +396,7 @@ impl State {
                 user: u.clone(),
                 until: unix_secs(wall + (g.until - now)),
                 from_hub: g.from_hub,
+                left: (g.until - now).as_secs(),
             })
             .collect();
         v.sort_by(|a, b| a.user.cmp(&b.user));
@@ -405,7 +411,11 @@ impl State {
             if g.until <= wall || !lfs_proto::is_valid_username(&g.user) {
                 continue;
             }
-            let left = Duration::from_secs(g.until - wall);
+            let mut left = Duration::from_secs(g.until - wall);
+            if g.left > 0 {
+                // The clock went back since saving: don't give back more than was left.
+                left = left.min(Duration::from_secs(g.left));
+            }
             self.grants.insert(
                 g.user.clone(),
                 Grant {
@@ -665,17 +675,20 @@ mod tests {
                 SavedGrant {
                     user: "ali".into(),
                     until: 1_000_180,
-                    from_hub: true
+                    from_hub: true,
+                    left: 180,
                 },
                 SavedGrant {
                     user: "kid".into(),
                     until: 1_001_800,
-                    from_hub: false
+                    from_hub: false,
+                    left: 1800,
                 },
                 SavedGrant {
                     user: "old".into(),
                     until: 1_000_060,
-                    from_hub: false
+                    from_hub: false,
+                    left: 60,
                 },
             ]
         );
@@ -688,6 +701,16 @@ mod tests {
         assert_eq!(s.remaining("ali", t1), None);
         assert_eq!(s.remaining("old", t1), None);
         assert_eq!(s.saved(t1, w0 + 10 * MIN).len(), 1);
+        // Clock set back two hours while off: only what was left comes back.
+        let mut s2 = st();
+        s2.restore(&saved, t1, w0 - 120 * MIN);
+        assert_eq!(s2.remaining("kid", t1), Some(30 * MIN));
+        // Older files without `left` still load.
+        let old: Vec<SavedGrant> =
+            serde_json::from_str(r#"[{"user":"kid","until":1001800}]"#).unwrap();
+        let mut s3 = st();
+        s3.restore(&old, t1, w0);
+        assert_eq!(s3.remaining("kid", t1), Some(30 * MIN));
         // The restored grant still warns and ends.
         assert_eq!(
             s.tick(t1 + 15 * MIN),
@@ -705,6 +728,7 @@ mod tests {
                 user: "kid".into(),
                 until,
                 from_hub: false,
+                left: 0,
             }]
         };
         assert!(!saved_differs(&a(100), &a(101)));

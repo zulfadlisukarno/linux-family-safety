@@ -23,6 +23,8 @@ pub struct Agent {
     wait: Duration,
     hub: Option<Arc<HubLink>>,
     pub offline: Offline,
+    /// The hub asked for the boot password.
+    pub send_recovery_password: AtomicBool,
 }
 
 /// What happened after asking the child for a parent code.
@@ -48,7 +50,12 @@ impl Agent {
             wait,
             hub,
             offline,
+            send_recovery_password: AtomicBool::new(false),
         }
+    }
+
+    pub fn group(&self) -> &str {
+        &self.group
     }
 
     /// Wake logins that are waiting, after the state changed.
@@ -210,7 +217,10 @@ impl Agent {
     ) -> io::Result<Option<String>> {
         let waiting_here =
             "Can't reach the Family Safety hub. A parent can approve on this computer.";
-        match self.offline.plan(user, &offline::today()) {
+        match self
+            .offline
+            .plan(user, &offline::today(), offline::unix_now())
+        {
             Plan::WaitHere => Ok(Some(waiting_here.into())),
             Plan::Block => {
                 eprintln!("{user}: hub out of reach, logins blocked");
@@ -526,6 +536,30 @@ fn save_grants(path: &Path, grants: &[SavedGrant]) -> io::Result<()> {
 /// without time, so the first sync with the hub can bring their time back.
 const SWEEP_AFTER: Duration = Duration::from_secs(20);
 const SWEEP_EVERY: Duration = Duration::from_secs(15);
+/// Rewrite saved grants at least this often while any are running.
+const RESAVE_EVERY: Duration = Duration::from_secs(60);
+
+/// Stop on SIGTERM or SIGINT, telling the hub first that nobody is using
+/// this computer any more (it is shutting down), so parents get no alert.
+fn handle_stop(agent: Arc<Agent>, link: Arc<HubLink>) -> io::Result<()> {
+    use nix::sys::signal::{SigSet, Signal};
+    let mut set = SigSet::empty();
+    set.add(Signal::SIGTERM);
+    set.add(Signal::SIGINT);
+    // Block them in every thread (threads started later inherit this), and
+    // wait for them in one.
+    set.thread_block().map_err(io::Error::from)?;
+    thread::spawn(move || {
+        if let Ok(sig) = set.wait() {
+            eprintln!("stopping ({sig})");
+            if let Some(client) = link.client() {
+                hub::report_status(&agent, &client, true);
+            }
+            std::process::exit(0);
+        }
+    });
+    Ok(())
+}
 
 pub fn run(opts: Options) -> io::Result<()> {
     let link = Arc::new(HubLink::new(opts.config.clone().into()));
@@ -549,6 +583,7 @@ pub fn run(opts: Options) -> io::Result<()> {
             saved.len()
         );
     }
+    handle_stop(agent.clone(), link.clone())?;
     {
         let (a, l) = (agent.clone(), link);
         thread::spawn(move || hub::sync_loop(a, l));
@@ -601,15 +636,22 @@ pub fn run(opts: Options) -> io::Result<()> {
 
     let a = agent.clone();
     let mut last_saved = saved;
+    let mut saved_at = Instant::now();
     thread::spawn(move || loop {
         let now = Instant::now();
         let mut st = a.lock();
         let actions = st.tick(now);
         let to_save = st.saved(now, SystemTime::now());
         drop(st);
-        if saved_differs(&to_save, &last_saved) {
+        // Also save every minute while time runs, so the time left on disk
+        // stays close (see `SavedGrant::left`).
+        let stale = !to_save.is_empty() && now.duration_since(saved_at) >= RESAVE_EVERY;
+        if stale || saved_differs(&to_save, &last_saved) {
             match save_grants(&grants_file, &to_save) {
-                Ok(()) => last_saved = to_save,
+                Ok(()) => {
+                    last_saved = to_save;
+                    saved_at = now;
+                }
                 Err(e) => eprintln!("cannot save {}: {e}", grants_file.display()),
             }
         }

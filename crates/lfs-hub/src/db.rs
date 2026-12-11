@@ -55,7 +55,17 @@ pub struct Device {
     pub name: String,
     pub last_seen: Option<i64>,
     pub hostname: Option<String>,
+    /// User names of children logged in on it, comma-separated.
+    pub logged_in: String,
+    pub clock_offset: Option<i64>,
+    pub has_recovery_password: bool,
 }
+
+const DEVICE_COLS: &str = "id, name, last_seen, hostname, logged_in, clock_offset, recovery_password IS NOT NULL AS has_recovery_password";
+
+/// A computer that reported a logged-in child and then went quiet this long
+/// counts as "not reporting".
+pub const QUIET_AFTER_SECS: i64 = 90;
 
 #[derive(Debug, Clone, FromRow)]
 pub struct PendingRequest {
@@ -249,7 +259,7 @@ pub async fn delete_child(db: &Db, id: i64) -> DbResult<()> {
 // ---------- devices ----------
 
 pub async fn devices(db: &Db) -> DbResult<Vec<Device>> {
-    sqlx::query_as("SELECT id, name, last_seen, hostname FROM devices ORDER BY name")
+    sqlx::query_as(&format!("SELECT {DEVICE_COLS} FROM devices ORDER BY name"))
         .fetch_all(db)
         .await
 }
@@ -273,10 +283,62 @@ pub async fn delete_device(db: &Db, id: i64) -> DbResult<()> {
 }
 
 pub async fn device(db: &Db, id: i64) -> DbResult<Option<Device>> {
-    sqlx::query_as("SELECT id, name, last_seen, hostname FROM devices WHERE id = ?")
+    sqlx::query_as(&format!("SELECT {DEVICE_COLS} FROM devices WHERE id = ?"))
         .bind(id)
         .fetch_optional(db)
         .await
+}
+
+/// Record what a computer reports about itself.
+pub async fn report_status(
+    db: &Db,
+    device_id: i64,
+    logged_in: &str,
+    clock_offset: i64,
+    recovery_password: Option<&str>,
+) -> DbResult<()> {
+    sqlx::query(
+        "UPDATE devices SET logged_in = ?, clock_offset = ?, quiet_alerted = 0, \
+         recovery_password = COALESCE(?, recovery_password) WHERE id = ?",
+    )
+    .bind(logged_in)
+    .bind(clock_offset)
+    .bind(recovery_password)
+    .bind(device_id)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Computers that had a child logged in and stopped reporting before `before`.
+pub async fn quiet_devices(db: &Db, before: i64) -> DbResult<Vec<Device>> {
+    sqlx::query_as(&format!(
+        "SELECT {DEVICE_COLS} FROM devices WHERE logged_in != '' AND last_seen < ? ORDER BY name"
+    ))
+    .bind(before)
+    .fetch_all(db)
+    .await
+}
+
+/// Mark quiet computers whose parents weren't told yet, and return them.
+pub async fn take_new_quiet(db: &Db, before: i64) -> DbResult<Vec<Device>> {
+    let list: Vec<Device> = sqlx::query_as(&format!(
+        "UPDATE devices SET quiet_alerted = 1 \
+         WHERE logged_in != '' AND last_seen < ? AND quiet_alerted = 0 RETURNING {DEVICE_COLS}"
+    ))
+    .bind(before)
+    .fetch_all(db)
+    .await?;
+    Ok(list)
+}
+
+pub async fn recovery_password(db: &Db, device_id: i64) -> DbResult<Option<String>> {
+    let s: Option<Option<String>> =
+        sqlx::query_scalar("SELECT recovery_password FROM devices WHERE id = ?")
+            .bind(device_id)
+            .fetch_optional(db)
+            .await?;
+    Ok(s.flatten())
 }
 
 /// A computer's secret for parent codes, made now if it has none yet.
@@ -314,11 +376,12 @@ fn new_code_secret() -> String {
 
 /// Look up a computer by its token, and note that it was seen.
 pub async fn device_for_token(db: &Db, token: &str) -> DbResult<Option<Device>> {
-    let d: Option<Device> =
-        sqlx::query_as("SELECT id, name, last_seen, hostname FROM devices WHERE token_hash = ?")
-            .bind(hash_token(token))
-            .fetch_optional(db)
-            .await?;
+    let d: Option<Device> = sqlx::query_as(&format!(
+        "SELECT {DEVICE_COLS} FROM devices WHERE token_hash = ?"
+    ))
+    .bind(hash_token(token))
+    .fetch_optional(db)
+    .await?;
     if let Some(d) = &d {
         sqlx::query("UPDATE devices SET last_seen = ? WHERE id = ?")
             .bind(now())

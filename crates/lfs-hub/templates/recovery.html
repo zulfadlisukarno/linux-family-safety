@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Boot password · Family Safety{% endblock %}
+{% block content %}
+<h1>Boot password for {{ name }}</h1>
+<p>{{ name }} starts normally without it. It's only needed to change how the computer starts, for example to repair it from the boot menu (GRUB).</p>
+<div class="card">
+  <p>User name: <code class="secret">parent</code></p>
+  <p>Password: <code class="secret">{{ password }}</code></p>
+</div>
+<p>At the boot menu, press <kbd>e</kbd> to edit an entry or <kbd>c</kbd> for a command line, and type these when asked. Keep them away from children.</p>
+<p class="muted">Running the Family Safety uninstaller on {{ name }} removes the boot password.</p>
+{% endblock %}

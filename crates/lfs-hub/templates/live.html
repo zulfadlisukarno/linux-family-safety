@@ -1,3 +1,14 @@
+{% if !quiet.is_empty() %}
+<section>
+<h2>Not reporting</h2>
+{% for q in quiet %}
+<div class="card alert" role="status">
+  <p><b>{{ q.device_name }}</b> stopped reporting {{ q.since }} ago, while <b>{{ q.children }}</b> was using it.</p>
+  <p class="muted">It may have lost its network, or Family Safety was stopped there. Time already given still runs out on it.</p>
+</div>
+{% endfor %}
+</section>
+{% endif %}
 <section>
 <h2>Waiting for you</h2>
 {% if pending.is_empty() %}

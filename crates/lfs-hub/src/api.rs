@@ -11,6 +11,9 @@
 //! - `GET /api/v1/device/grants` → time left for every child, for enforcement
 //! - `POST /api/v1/device/local-grant` `{"child": "kid", "remaining_secs": 900}` → time a
 //!   parent approved on the computer while the hub was out of reach; the hub keeps the later end
+//! - `POST /api/v1/device/status` `{"logged_in": ["kid"], "clock": 1765500000}` → every
+//!   sync: who is logged in and the computer's clock. `stopping: true` when it shuts down,
+//!   `recovery_password` once, when the hub asks for it. Answers `{"now", "want_recovery_password"}`
 //! - `GET /api/v1/device/offline` → what to do when the hub can't be reached: this
 //!   computer's secret for parent codes and each child's rule
 
@@ -32,6 +35,65 @@ pub fn routes() -> Router<AppState> {
         .route("/grants", get(grants))
         .route("/local-grant", post(local_grant))
         .route("/offline", get(offline))
+        .route("/status", post(status))
+}
+
+#[derive(Deserialize)]
+pub struct StatusBody {
+    #[serde(default)]
+    pub logged_in: Vec<String>,
+    /// The computer's clock, Unix seconds.
+    pub clock: i64,
+    /// The agent is stopping (the computer shuts down): nobody is logged in any more.
+    #[serde(default)]
+    pub stopping: bool,
+    #[serde(default)]
+    pub recovery_password: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
+pub struct StatusReply {
+    /// The hub's clock, Unix seconds.
+    pub now: i64,
+    /// Send `recovery_password` next time: the hub doesn't have it.
+    pub want_recovery_password: bool,
+}
+
+async fn status(
+    State(st): State<AppState>,
+    CurrentDevice(dev): CurrentDevice,
+    Json(b): Json<StatusBody>,
+) -> Result<Json<StatusReply>, Response> {
+    if b.logged_in.len() > 64 || !b.logged_in.iter().all(|u| lfs_proto::is_valid_username(u)) {
+        return Err(api_error(StatusCode::BAD_REQUEST, "bad logged_in"));
+    }
+    let recovery = b.recovery_password.as_deref().map(str::trim);
+    if recovery.is_some_and(|p| p.is_empty() || p.len() > 128 || p.chars().any(char::is_control)) {
+        return Err(api_error(StatusCode::BAD_REQUEST, "bad recovery_password"));
+    }
+    let now = crate::util::now();
+    let mut users = if b.stopping { Vec::new() } else { b.logged_in };
+    users.sort();
+    users.dedup();
+    let had_users = !dev.logged_in.is_empty();
+    db::report_status(
+        &st.db,
+        dev.id,
+        &users.join(","),
+        b.clock.saturating_sub(now),
+        recovery,
+    )
+    .await
+    .map_err(internal)?;
+    if had_users || !users.is_empty() {
+        // The home page shows computers in use that stop reporting.
+        st.notify();
+    }
+    let want = !dev.has_recovery_password && recovery.is_none();
+    Ok(Json(StatusReply {
+        now,
+        want_recovery_password: want,
+    }))
 }
 
 /// What a computer does when it can't reach the hub.

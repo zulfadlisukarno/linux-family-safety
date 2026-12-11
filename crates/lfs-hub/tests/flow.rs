@@ -1075,3 +1075,120 @@ async fn offline_rules_and_parent_codes() {
     assert_ne!(r.status, StatusCode::OK);
     assert!(!r.body.contains("<svg"));
 }
+
+#[tokio::test]
+async fn computers_report_status() {
+    let mut hub = Hub::new().await;
+    hub.set_up().await;
+    hub.post("/children", "username=kid&display_name=Kid").await;
+    let token = hub.add_computer("Study+PC").await;
+    let now = lfs_hub::util::now();
+
+    let (s, _) = hub
+        .api(
+            "POST",
+            "/api/v1/device/status",
+            &token,
+            Some(json!({"logged_in": ["Bad Name"], "clock": now})),
+        )
+        .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, v) = hub
+        .api(
+            "POST",
+            "/api/v1/device/status",
+            &token,
+            Some(json!({"logged_in": ["kid"], "clock": now + 600})),
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v["want_recovery_password"], true);
+    assert!((v["now"].as_i64().unwrap() - now).abs() < 5);
+    let page = hub.get("/computers").await.body;
+    assert!(page.contains("Its clock is 10 min fast."), "{page}");
+    assert!(!page.contains("Boot password"));
+
+    let (_, v) = hub
+        .api(
+            "POST",
+            "/api/v1/device/status",
+            &token,
+            Some(json!({"logged_in": ["kid"], "clock": now, "recovery_password": "plum-river-42"})),
+        )
+        .await;
+    assert_eq!(v["want_recovery_password"], false);
+    let page = hub.get("/computers").await.body;
+    assert!(!page.contains("clock is"), "clock is right again");
+    let dev = db::devices(&hub.state.db).await.unwrap().remove(0);
+    let r = hub.get(&format!("/computers/{}/recovery", dev.id)).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(r.body.contains("plum-river-42"));
+    // Not sent again; the stored one stays.
+    let (_, v) = hub
+        .api(
+            "POST",
+            "/api/v1/device/status",
+            &token,
+            Some(json!({"logged_in": ["kid"], "clock": now})),
+        )
+        .await;
+    assert_eq!(v["want_recovery_password"], false);
+
+    // It goes quiet while Kid is logged in.
+    let live = hub.get("/live").await.body;
+    assert!(!live.contains("Not reporting"));
+    sqlx::query("UPDATE devices SET last_seen = last_seen - 200")
+        .execute(&hub.state.db)
+        .await
+        .unwrap();
+    let live = hub.get("/live").await.body;
+    assert!(live.contains("Not reporting"), "{live}");
+    assert!(live.contains("while <b>Kid</b> was using it"), "{live}");
+    let before = lfs_hub::util::now() - db::QUIET_AFTER_SECS;
+    assert_eq!(
+        db::take_new_quiet(&hub.state.db, before)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(
+        db::take_new_quiet(&hub.state.db, before)
+            .await
+            .unwrap()
+            .is_empty(),
+        "parents are told once"
+    );
+    assert_eq!(
+        lfs_hub::push::quiet_message(dev.id, "Study PC", "Kid").title,
+        "Study PC stopped reporting"
+    );
+
+    // Back, then shut down cleanly: nothing to warn about.
+    let (s, _) = hub
+        .api(
+            "POST",
+            "/api/v1/device/status",
+            &token,
+            Some(json!({"logged_in": ["kid"], "clock": now, "stopping": true})),
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK);
+    sqlx::query("UPDATE devices SET last_seen = last_seen - 200")
+        .execute(&hub.state.db)
+        .await
+        .unwrap();
+    assert!(!hub.get("/live").await.body.contains("Not reporting"));
+    assert!(db::take_new_quiet(&hub.state.db, lfs_hub::util::now())
+        .await
+        .unwrap()
+        .is_empty());
+
+    hub.cookie = None;
+    assert_ne!(
+        hub.get(&format!("/computers/{}/recovery", dev.id))
+            .await
+            .status,
+        StatusCode::OK
+    );
+}

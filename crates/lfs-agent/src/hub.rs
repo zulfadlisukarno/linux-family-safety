@@ -122,6 +122,7 @@ pub fn sync_loop(agent: Arc<Agent>, link: Arc<HubLink>) {
                 fetch_offline(&agent, &client);
             }
             round = round.wrapping_add(1);
+            report_status(&agent, &client, false);
             report_local_grants(&agent, &client);
             let r: io::Result<Vec<GrantEntry>> = client.call::<(), _>(
                 "GET",
@@ -150,6 +151,67 @@ pub fn sync_loop(agent: Arc<Agent>, link: Arc<HubLink>) {
             }
         }
         thread::sleep(SYNC_EVERY);
+    }
+}
+
+/// Where the installer leaves the boot menu (GRUB) password for the hub.
+pub const RECOVERY_PASSWORD_FILE: &str = "/etc/lfs/recovery-password";
+
+#[derive(Serialize)]
+struct StatusBody<'a> {
+    logged_in: &'a [String],
+    clock: u64,
+    stopping: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    recovery_password: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct StatusReply {
+    now: i64,
+    #[serde(default)]
+    want_recovery_password: bool,
+}
+
+/// Tell the hub who is logged in and what this computer's clock says, so it
+/// can warn parents if the computer goes quiet while in use, or its clock is off.
+/// `stopping` when the agent shuts down.
+pub fn report_status(agent: &Agent, client: &HubClient, stopping: bool) {
+    let users = if stopping {
+        Vec::new()
+    } else {
+        crate::enforce::logged_in_children(agent.group())
+    };
+    let recovery = agent
+        .send_recovery_password
+        .load(Ordering::Relaxed)
+        .then(|| std::fs::read_to_string(RECOVERY_PASSWORD_FILE).ok())
+        .flatten()
+        .map(|p| p.trim().to_owned())
+        .filter(|p| !p.is_empty());
+    let clock = crate::offline::unix_now();
+    let r: io::Result<StatusReply> = client.call(
+        "POST",
+        "/api/v1/device/status",
+        Some(&StatusBody {
+            logged_in: &users,
+            clock,
+            stopping,
+            recovery_password: recovery.clone(),
+        }),
+        Duration::from_secs(if stopping { 3 } else { 10 }),
+    );
+    if let Ok(r) = r {
+        if recovery.is_some() {
+            eprintln!("gave the hub this computer's boot password");
+        }
+        agent
+            .send_recovery_password
+            .store(r.want_recovery_password, Ordering::Relaxed);
+        let off = clock as i64 - r.now;
+        if off.abs() > 120 {
+            eprintln!("this computer's clock is {off} s off the hub's");
+        }
     }
 }
 
