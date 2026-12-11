@@ -43,6 +43,8 @@ struct Grant {
     from_hub: bool,
     /// A parent ended it before it ran out (End now).
     ended_early: bool,
+    /// A parent added time to it while it was running: tell the child.
+    added: bool,
 }
 
 /// A grant as saved on disk, with its end as wall-clock time, so it survives
@@ -109,7 +111,16 @@ pub struct State {
     asks: HashMap<String, Ask>,
     /// Children whose "time is almost up" warning may still be on screen.
     warned_users: std::collections::HashSet<String>,
+    /// Children a parent ended early, and when their screen locks: a few
+    /// seconds after they are told, so they can read why.
+    ending: HashMap<String, Instant>,
 }
+
+/// How long between "a parent ended your computer time" and the screen locking.
+pub const ENDED_NOTICE: Duration = Duration::from_secs(10);
+
+/// Time added to a running grant by less than this is not worth telling the child.
+const ADDED_NOTICE_MIN: Duration = Duration::from_secs(30);
 
 impl State {
     pub fn new(grace: Duration) -> Self {
@@ -121,6 +132,7 @@ impl State {
             expired: HashMap::new(),
             asks: HashMap::new(),
             warned_users: Default::default(),
+            ending: HashMap::new(),
         }
     }
 
@@ -221,6 +233,7 @@ impl State {
             .unwrap_or(now);
         let until = start + add;
         let left = until - now;
+        let added = self.grants.get(user).is_some_and(|g| g.until > now);
         // Re-arm the warnings that are still ahead of us.
         let warned = WARN_AT.iter().filter(|w| left <= **w).count();
         // Time approved here is local until the hub has been told about it
@@ -233,10 +246,12 @@ impl State {
                 warned,
                 from_hub,
                 ended_early: false,
+                added,
             },
         );
         self.pending.remove(user);
         self.expired.remove(user);
+        self.ending.remove(user);
         self.answer_ask(user, AskStatus::Approved, now);
         Ok(left)
     }
@@ -253,6 +268,8 @@ impl State {
                 if g.from_hub
                     && g.until.max(until) - g.until.min(until) < Duration::from_secs(3) => {}
             Some(g) => {
+                // A parent added time on the hub while it was running.
+                g.added |= g.until > now && until >= g.until + ADDED_NOTICE_MIN;
                 g.until = until;
                 g.warned = WARN_AT.iter().filter(|w| left <= **w).count();
                 g.from_hub = true;
@@ -267,12 +284,14 @@ impl State {
                         warned,
                         from_hub: true,
                         ended_early: false,
+                        added: false,
                     },
                 );
             }
         }
         self.pending.remove(user);
         self.expired.remove(user);
+        self.ending.remove(user);
     }
 
     /// Time approved on this computer (not by the hub), to report to the hub.
@@ -339,8 +358,10 @@ impl State {
                 ran_out.push((user.clone(), g.ended_early));
                 continue;
             }
-            // Time was added since the last warning (all warnings re-armed).
-            let more_time = g.warned == 0 && self.warned_users.remove(user);
+            // A parent added time, or time was added since the last warning
+            // (all warnings re-armed), which would otherwise stay on screen.
+            let after_warning = g.warned == 0 && self.warned_users.remove(user);
+            let more_time = std::mem::take(&mut g.added) || after_warning;
             let mut warned_now = false;
             while g.warned < WARN_AT.len() && left <= WARN_AT[g.warned] {
                 g.warned += 1;
@@ -364,10 +385,23 @@ impl State {
         }
         for (user, ended_early) in ran_out {
             self.grants.remove(&user);
-            self.expired.insert(user.clone(), now);
             if ended_early {
                 actions.push(Action::Ended { user: user.clone() });
+                self.ending.insert(user, now + ENDED_NOTICE);
+            } else {
+                self.expired.insert(user.clone(), now);
+                actions.push(Action::Lock { user });
             }
+        }
+        let due: Vec<String> = self
+            .ending
+            .iter()
+            .filter(|(_, at)| now >= **at)
+            .map(|(u, _)| u.clone())
+            .collect();
+        for user in due {
+            self.ending.remove(&user);
+            self.expired.insert(user.clone(), now);
             actions.push(Action::Lock { user });
         }
         let grace = self.grace;
@@ -423,6 +457,7 @@ impl State {
                     warned: WARN_AT.iter().filter(|w| left <= **w).count(),
                     from_hub: g.from_hub,
                     ended_early: false,
+                    added: false,
                 },
             );
         }
@@ -435,6 +470,7 @@ impl State {
         if self.remaining(user, now).is_some()
             || self.grants.contains_key(user)
             || self.expired.contains_key(user)
+            || self.ending.contains_key(user)
         {
             return false;
         }
@@ -610,15 +646,16 @@ mod tests {
         s.approve("kid", 30, t0).unwrap();
         s.revoke("kid", t0 + MIN).unwrap();
         assert_eq!(s.remaining("kid", t0 + MIN), None);
+        assert_eq!(s.tick(t0 + MIN), vec![Action::Ended { user: "kid".into() }]);
+        // The child is told first; the screen locks a few seconds later.
+        assert!(!s.logged_in_without_time("kid", t0 + MIN));
+        assert!(s.tick(t0 + MIN + Duration::from_secs(5)).is_empty());
         assert_eq!(
-            s.tick(t0 + MIN),
-            vec![
-                Action::Ended { user: "kid".into() },
-                Action::Lock { user: "kid".into() }
-            ]
+            s.tick(t0 + MIN + ENDED_NOTICE),
+            vec![Action::Lock { user: "kid".into() }]
         );
         assert_eq!(
-            s.tick(t0 + 2 * MIN),
+            s.tick(t0 + 2 * MIN + ENDED_NOTICE),
             vec![Action::Terminate { user: "kid".into() }]
         );
     }
@@ -648,10 +685,11 @@ mod tests {
         s.sync_hub(&hub, t0 + 2 * MIN);
         assert_eq!(
             s.tick(t0 + 2 * MIN),
-            vec![
-                Action::Ended { user: "kid".into() },
-                Action::Lock { user: "kid".into() }
-            ]
+            vec![Action::Ended { user: "kid".into() }]
+        );
+        assert_eq!(
+            s.tick(t0 + 2 * MIN + ENDED_NOTICE),
+            vec![Action::Lock { user: "kid".into() }]
         );
         assert_eq!(
             s.remaining("local", t0 + 2 * MIN),
@@ -837,13 +875,31 @@ mod tests {
         let mut s = st();
         s.set_hub_grant("kid", 30 * MIN, t0);
         s.sync_hub(&HashMap::new(), t0 + MIN);
-        assert_eq!(
-            s.tick(t0 + MIN),
-            vec![
-                Action::Ended { user: "kid".into() },
-                Action::Lock { user: "kid".into() }
-            ]
-        );
+        assert_eq!(s.tick(t0 + MIN), vec![Action::Ended { user: "kid".into() }]);
+        // Time given back during the notice: no lock.
+        s.set_hub_grant("kid", 15 * MIN, t0 + MIN + Duration::from_secs(3));
+        assert!(s.tick(t0 + MIN + ENDED_NOTICE).is_empty());
+    }
+
+    #[test]
+    fn parent_adding_time_tells_the_child() {
+        let t0 = Instant::now();
+        let mut s = st();
+        s.set_hub_grant("kid", 15 * MIN, t0);
+        assert!(s.tick(t0).is_empty(), "a first grant says nothing");
+        // +15 min on the hub, no warning before.
+        s.set_hub_grant("kid", 30 * MIN, t0 + Duration::from_secs(10));
+        assert!(matches!(
+            s.tick(t0 + Duration::from_secs(11))[..],
+            [Action::MoreTime { secs_left, .. }] if secs_left > 29 * 60
+        ));
+        assert!(s.tick(t0 + Duration::from_secs(12)).is_empty(), "once");
+        // Small sync differences are not more time.
+        s.set_hub_grant("kid", 30 * MIN, t0 + Duration::from_secs(20));
+        assert!(s.tick(t0 + Duration::from_secs(21)).is_empty());
+        // Approved on this computer while running.
+        s.approve("kid", 15, t0 + MIN).unwrap();
+        assert!(matches!(s.tick(t0 + MIN)[..], [Action::MoreTime { .. }]));
     }
 
     #[test]

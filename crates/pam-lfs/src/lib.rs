@@ -165,6 +165,7 @@ pub fn gate(cfg: &Config, login: &LoginInfo, is_child: io::Result<bool>, ui: &dy
                 // at a question until the child goes back (Escape) or the
                 // login screen gives up by itself.
                 ui.log(&format!("{} has no asks left", login.user));
+                ui.error(NO_ASKS_LEFT);
                 for _ in 0..HOLD_PROMPTS {
                     if ui.prompt(GO_BACK_PROMPT).is_none() {
                         break;
@@ -178,7 +179,11 @@ pub fn gate(cfg: &Config, login: &LoginInfo, is_child: io::Result<bool>, ui: &dy
 }
 
 /// Shown when the child has used up `ask_again`.
-pub const GO_BACK_PROMPT: &str = "Ask again later. Press Escape to go back";
+/// Short enough for the GNOME login screen's password field.
+pub const GO_BACK_PROMPT: &str = "Press Escape to go back";
+
+/// Shown above [`GO_BACK_PROMPT`].
+pub const NO_ASKS_LEFT: &str = "No more asks for now. Ask again later.";
 
 /// Pressing Enter at the last question just asks it again, up to this many
 /// times, in case a client answers questions by itself.
@@ -751,10 +756,11 @@ mod tests {
         assert!(
             prompts[1..]
                 .iter()
-                .all(|p| *p == "prompt: Ask again later. Press Escape to go back"),
+                .all(|p| *p == "prompt: Press Escape to go back"),
             "then hold at a question that only goes back: {prompts:?}"
         );
         assert_eq!(prompts.len(), 6, "1 ask, 4 Enters held, then Escape");
+        assert!(msgs.contains(&"error: No more asks for now. Ask again later.".to_owned()));
         drop(msgs);
 
         let (_d, mut cfg) = fake_agent_calls(vec![not_now()], Duration::ZERO);

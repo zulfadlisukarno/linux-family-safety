@@ -153,7 +153,7 @@ pub fn ended(user: &str) {
         user,
         true,
         "A parent ended your computer time",
-        "The screen locks now. Save your work: you will be logged out in a minute.",
+        "The screen locks in a few seconds. Save your work: you will be logged out a minute after that.",
     );
 }
 
