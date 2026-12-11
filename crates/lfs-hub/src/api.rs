@@ -1,11 +1,12 @@
-//! API for children's computers (the agent). JSON over HTTP.
+//! API for children's computers (the agent). JSON over HTTPS.
 //!
-//! In part 1 a computer proves who it is with a bearer token created on the
-//! *Computers* page. Part 2 replaces that with pairing and mutual TLS.
+//! A computer proves who it is with the bearer key it got when it was paired.
 //!
 //! - `POST /api/v1/device/login` `{"child": "kid", "service": "gdm-password"}`
 //!   → `granted` (with `remaining_secs`), `pending` (with `request_id`) or `unknown_child`
-//! - `GET /api/v1/device/requests/{id}?wait=25` → waits up to `wait` seconds for an answer
+//! - `POST /api/v1/device/more` `{"child": "kid", "minutes": 30}` → the child asks for
+//!   more time from their desktop: `pending` (with `request_id`) or `unknown_child`
+//! - `GET /api/v1/device/requests/{id}?wait=20` → waits up to `wait` seconds for an answer
 //! - `POST /api/v1/device/requests/{id}/cancel` → the child gave up waiting
 //! - `GET /api/v1/device/grants` → time left for every child, for enforcement
 
@@ -21,6 +22,7 @@ use std::time::Duration;
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/login", post(login))
+        .route("/more", post(more_time))
         .route("/requests/{id}", get(wait_request))
         .route("/requests/{id}/cancel", post(cancel_request))
         .route("/grants", get(grants))
@@ -84,6 +86,12 @@ pub struct LoginBody {
 }
 
 #[derive(Deserialize)]
+pub struct MoreBody {
+    pub child: String,
+    pub minutes: u32,
+}
+
+#[derive(Deserialize)]
 pub struct WaitQuery {
     #[serde(default)]
     pub wait: u64,
@@ -126,10 +134,43 @@ async fn login(
             remaining_secs: secs,
         }));
     }
-    let id = db::open_request(&st.db, child.id, dev.id, &service)
+    let id = db::open_request(&st.db, child.id, dev.id, &service, None)
         .await
         .map_err(internal)?;
     tracing::info!("{} asks for time on {}", child.username, dev.name);
+    st.notify();
+    Ok(Json(LoginReply::Pending { request_id: id }))
+}
+
+async fn more_time(
+    State(st): State<AppState>,
+    CurrentDevice(dev): CurrentDevice,
+    Json(body): Json<MoreBody>,
+) -> Result<Json<LoginReply>, Response> {
+    if !lfs_proto::is_valid_username(&body.child) {
+        return Err(api_error(
+            StatusCode::BAD_REQUEST,
+            "invalid child user name",
+        ));
+    }
+    if body.minutes == 0 || body.minutes > lfs_proto::MAX_GRANT_MIN {
+        return Err(api_error(StatusCode::BAD_REQUEST, "invalid minutes"));
+    }
+    let Some(child) = db::child_by_username(&st.db, &body.child)
+        .await
+        .map_err(internal)?
+    else {
+        return Ok(Json(LoginReply::UnknownChild));
+    };
+    let id = db::open_request(&st.db, child.id, dev.id, "more-time", Some(body.minutes))
+        .await
+        .map_err(internal)?;
+    tracing::info!(
+        "{} asks for {} more minutes on {}",
+        child.username,
+        body.minutes,
+        dev.name
+    );
     st.notify();
     Ok(Json(LoginReply::Pending { request_id: id }))
 }

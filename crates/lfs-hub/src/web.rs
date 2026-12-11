@@ -168,6 +168,8 @@ pub struct PendingView {
     pub child_name: String,
     pub device_name: String,
     pub waiting: String,
+    /// The child asked for this much more time from their desktop.
+    pub asked: Option<Choice>,
 }
 
 pub struct GrantView {
@@ -211,6 +213,13 @@ async fn live_data(st: &AppState) -> Result<(Vec<PendingView>, Vec<GrantView>), 
             child_name: p.child_name,
             device_name: p.device_name,
             waiting: format_duration(t - p.created_at),
+            asked: p
+                .asked_minutes
+                .and_then(|m| u32::try_from(m).ok())
+                .map(|m| Choice {
+                    minutes: m,
+                    label: minutes_label(m),
+                }),
         })
         .collect();
     let grants = db::active_grants(&st.db)

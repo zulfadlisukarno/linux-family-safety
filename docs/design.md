@@ -43,8 +43,8 @@ Everything runs on the home network. No account and no cloud service is needed.
  │                                         ▼  │  HTTPS   │   • REST + WebSocket API          │
  │  logind ◄──D-Bus──  lfs-agent (root) ◄─────┼─(mTLS)──►│   • serves the parent web app     │
  │                         ▲                  │          │   • sends push notifications      │
- │  lfs-notify (user) ─────┘ time left,       │          │   • mDNS: _lfs._tcp               │
- │                          warnings          │          └──────────────▲────────────────────┘
+ │  lfs-helper (user) ─────┘ time left,       │          │   • mDNS: _lfs._tcp               │
+ │                       ask for more         │          └──────────────▲────────────────────┘
  └────────────────────────────────────────────┘                         │ HTTPS
                                                          Phone / Linux PC / browser (PWA)
 ```
@@ -56,7 +56,8 @@ All code is Rust, in one Cargo workspace:
 | `lfs-proto` | shared | Message types and API definitions shared by agent and hub. |
 | `pam-lfs` | child | PAM module (`cdylib`). Asks the agent whether this user may log in, and waits for the answer while the login screen shows a message. |
 | `lfs-agent` | child | systemd service running as root. Talks to the hub, keeps the timers, warns, locks and ends sessions through logind. |
-| `lfs-notify` | child | Small helper started in the child's desktop session. Shows remaining time and warnings as GNOME notifications. Display only: enforcement never depends on it. |
+| `lfs-helper` | child | Small helper started in the child's desktop session. Shows the time left as a top-bar icon (StatusNotifierItem, shown by Ubuntu's AppIndicator support) and lets the child ask a parent for 15 min, 30 min or 1 hour more. It runs as the child and talks to the agent over a second socket, `/run/lfs/user.sock`, which anyone may open: the agent identifies the caller from the socket's peer credentials and only answers about that user. Enforcement never depends on it. |
+| `lfs-net` | shared | Pairing (SPAKE2) and the small HTTPS client the agent uses to reach the hub. |
 | `lfs-hub` | hub | Web server and database. Holds families, children, devices, requests and grants. Serves the parent web app. |
 
 Suggested libraries: `tokio`, `axum`, `sqlx` (SQLite), `zbus` (D-Bus/logind), `pamsm` (PAM module), `rustls`, `mdns-sd`, `serde`.
@@ -94,8 +95,10 @@ Let the session start, then `lfs-agent` immediately locks it through logind (`Lo
 
 ## 5. Enforcing time
 
-- Grants are stored by the agent with an end time measured against the **monotonic clock**, and checked against hub time, so changing the system clock does nothing.
-- At T-5 min and T-1 min: notification via `lfs-notify`; the parent app also shows it.
+- The agent counts time with the **monotonic clock**, and checks it against hub time, so changing the system clock during a session does nothing (only root can change it anyway).
+- Grants are also saved in `/var/lib/lfs-agent/grants.json` (root only) with their end as clock time, so a restart of the agent or the computer neither loses approved time nor adds any: time keeps running while the computer is off. The hub's list corrects hub grants within 10 seconds of starting.
+- After a restart, a child who is still logged in without time is locked and logged out after the grace period, as if the time had just run out.
+- At T-5 min and T-1 min: a desktop notification; the top-bar icon always shows the time left.
 - At T-0: logind `LockSession`, then `TerminateSession` after a grace period (default 60 s, configurable) so unsaved work can be saved if the parent extends time.
 - If the child logs out and back in during a grant, the remaining time carries over.
 - The agent, its config and socket are root-owned. The child account must be a standard (non-admin) user; the installer checks this.
@@ -130,7 +133,8 @@ crates/
   lfs-proto/
   pam-lfs/
   lfs-agent/
-  lfs-notify/
+  lfs-helper/
+  lfs-net/
   lfs-hub/
 web/            templates, static files for the parent app
 packaging/      debian/, systemd units, PAM config snippets
@@ -140,12 +144,12 @@ docs/
 ## 10. Roadmap
 
 1. **Design and spike** (this document): prove Option A on Ubuntu 26.04.
-2. **First working version on the LAN:** login gate, approval with time choices, warnings, lock/logout, extend and deny, and an *Ask for more time* button for the child in `lfs-notify`.
+2. **First working version on the LAN:** login gate, approval with time choices, warnings, lock/logout, extend and deny, and an *Ask for more time* button for the child in `lfs-helper`.
 3. **Notifications and hardening:** push to phone and desktop, bypass review (TTY, recovery mode, clock, killing processes), offline modes.
 4. **Open source release:** `.deb` packages for agent and hub (amd64 and arm64), a PPA, a container image for the hub, install and contributor guides.
 
 ## 11. Open questions
 
-- After a refusal at the login screen (parent said no, or no answer), GDM replaces our message after 1.5 to 3 seconds with its own *"Sorry, password authentication didn't work"* (spike finding 7). Children will read that as a wrong password. To investigate in step 2: hold the conversation a few seconds after the message, try a different PAM return code, or show the outcome another way.
+- After a refusal at the login screen (parent said no, or no answer), GDM replaces our message after 1.5 to 3 seconds with its own *"Sorry, password authentication didn't work"* (spike finding 7). GDM picks that text itself for any failed account check of `gdm-password` (only `PAM_ACCT_EXPIRED` gets a different one, about an account time limit), so no return code avoids it. Step 2 part 3 keeps the child at a question instead: after *"A parent said not now."* or *"No answer from a parent yet."* the module asks *"Press Enter to ask again"* (`ask_again=3` on `gdm-password` only), which sends a new request. GDM's message only appears if the child cancels. To confirm on a real Ubuntu desktop in part 4.
 
 - Daily limits and schedules ("max 2 hours on school days, never after 21:00") on top of per-login approval: step 3 or later.

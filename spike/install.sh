@@ -28,9 +28,11 @@ done
 here="$(cd "$(dirname "$0")" && pwd)"
 bin_dir=""
 for d in "$here" "$here/../target/release"; do
-  if [[ -f "$d/lfs-agent" && -f "$d/libpam_lfs.so" ]]; then bin_dir="$(cd "$d" && pwd)"; break; fi
+  if [[ -f "$d/lfs-agent" && -f "$d/lfs-helper" && -f "$d/libpam_lfs.so" ]]; then bin_dir="$(cd "$d" && pwd)"; break; fi
 done
-[[ -n "$bin_dir" ]] || { echo "Cannot find lfs-agent and libpam_lfs.so. Run 'cargo build --release' first, or use the CI download."; exit 1; }
+[[ -n "$bin_dir" ]] || { echo "Cannot find lfs-agent, lfs-helper and libpam_lfs.so. Run 'cargo build --release' first, or use the CI download."; exit 1; }
+desktop="$here/lfs-helper.desktop"
+[[ -f "$desktop" ]] || desktop="$here/../packaging/child/lfs-helper.desktop"
 
 pam_dir="$(dirname "$(find /usr/lib /lib -name pam_unix.so -print -quit 2>/dev/null)")"
 [[ -d "$pam_dir" && "$pam_dir" != "." ]] || { echo "Cannot find the PAM module directory."; exit 1; }
@@ -39,6 +41,10 @@ echo "==> Installing files from $bin_dir"
 install -m 0755 "$bin_dir/lfs-agent" /usr/local/sbin/lfs-agent
 install -m 0644 "$bin_dir/libpam_lfs.so" "$pam_dir/pam_lfs.so"
 install -m 0644 "$here/lfs-agent.service" /etc/systemd/system/lfs-agent.service
+# The time-left icon with "Ask for more time", started in every desktop session
+# (it quits by itself for accounts Family Safety doesn't manage).
+install -m 0755 "$bin_dir/lfs-helper" /usr/local/bin/lfs-helper
+install -m 0644 "$desktop" /etc/xdg/autostart/lfs-helper.desktop
 command -v notify-send >/dev/null || apt-get install -y -q libnotify-bin >/dev/null
 
 echo "==> Setting up the child account"
@@ -74,6 +80,10 @@ for svc in gdm-password gdm-fingerprint gdm-smartcard gdm-autologin login; do
   args=""
   # login(1) gives up after LOGIN_TIMEOUT (60 s); stop waiting first so the child sees why.
   [[ "$svc" == login ]] && args=" timeout=55"
+  # At the GNOME login screen, offer "Press Enter to ask again" after "not now"
+  # or no answer, so the child keeps reading our message instead of GDM's
+  # "Sorry, password authentication didn't work".
+  [[ "$svc" == gdm-password ]] && args=" ask_again=3"
   pre="account requisite pam_unix.so $MARK"
   line="account required pam_lfs.so$args $MARK"
   if grep -q '^@include common-account' "$f"; then

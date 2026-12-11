@@ -5,10 +5,18 @@
 {% endif %}
 {% for p in pending %}
 <div class="card waiting">
+  {% if let Some(a) = p.asked %}
+  <p><b>{{ p.child_name }}</b> asks for <b>{{ a.label }}</b> more on <b>{{ p.device_name }}</b> <span class="muted">· waiting {{ p.waiting }}</span></p>
+  <form method="post" action="/requests/{{ p.id }}/approve" class="buttons">
+    <button class="ok asked" name="minutes" value="{{ a.minutes }}">Give {{ a.label }}</button>
+    {% for c in choices %}{% if c.minutes != a.minutes %}<button class="ok" name="minutes" value="{{ c.minutes }}">{{ c.label }}</button>{% endif %}{% endfor %}
+  </form>
+  {% else %}
   <p><b>{{ p.child_name }}</b> wants to use <b>{{ p.device_name }}</b> <span class="muted">· waiting {{ p.waiting }}</span></p>
   <form method="post" action="/requests/{{ p.id }}/approve" class="buttons">
     {% for c in choices %}<button class="ok" name="minutes" value="{{ c.minutes }}">{{ c.label }}</button>{% endfor %}
   </form>
+  {% endif %}
   <form method="post" action="/requests/{{ p.id }}/approve" class="buttons">
     <input name="custom" type="number" min="1" max="{{ max_minutes }}" placeholder="minutes" required aria-label="Custom minutes">
     <button class="ok">Custom</button>

@@ -14,6 +14,7 @@
 //! | `group=NAME`        | `lfs-children`         | members of this group are managed children     |
 //! | `timeout=SECONDS`   | `270`                  | give up waiting for a parent after this long   |
 //! | `refresh=SECONDS`   | `30`                   | repeat the "still waiting" message this often  |
+//! | `ask_again=N`       | `0`                    | after "not now" or no answer, offer to ask again up to N times |
 //! | `fail_open`         | off                    | let children in if the agent is not running    |
 //! | `debug`             | off                    | extra messages in the system log               |
 //!
@@ -35,6 +36,8 @@ pub struct Config {
     pub group: String,
     pub timeout: Duration,
     pub refresh: Duration,
+    /// How many times the child may ask again in one login attempt.
+    pub ask_again: u32,
     pub fail_open: bool,
     pub debug: bool,
 }
@@ -48,6 +51,7 @@ impl Default for Config {
             // delay), so stop first and tell the child why.
             timeout: Duration::from_secs(270),
             refresh: Duration::from_secs(30),
+            ask_again: 0,
             fail_open: false,
             debug: false,
         }
@@ -71,6 +75,9 @@ impl Config {
                 Some(("group", v)) if !v.is_empty() => c.group = v.into(),
                 Some(("timeout", v)) if secs(v).is_some() => c.timeout = secs(v).unwrap(),
                 Some(("refresh", v)) if secs(v).is_some() => c.refresh = secs(v).unwrap(),
+                Some(("ask_again", v)) if v.parse::<u32>().is_ok() => {
+                    c.ask_again = v.parse().unwrap()
+                }
                 None if a == "fail_open" => c.fail_open = true,
                 None if a == "debug" => c.debug = true,
                 _ => unknown.push(a.clone()),
@@ -84,8 +91,16 @@ impl Config {
 pub trait Ui {
     fn info(&self, msg: &str);
     fn error(&self, msg: &str);
+    /// Ask the child something. Returns false if they cancelled.
+    fn prompt(&self, msg: &str) -> bool;
     fn log(&self, msg: &str);
 }
+
+/// Shown after "not now" or no answer when `ask_again` is set. Leaving the
+/// child at a question keeps our message on the GNOME login screen, which
+/// otherwise replaces it with "Sorry, password authentication didn't work"
+/// as soon as the module fails.
+pub const ASK_AGAIN_PROMPT: &str = "Press Enter to ask again";
 
 /// Outcome of the gate, mapped to a PAM return code by the caller.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,13 +145,42 @@ pub fn gate(cfg: &Config, login: &LoginInfo, is_child: io::Result<bool>, ui: &dy
         }
     }
 
+    let mut asked_again = 0;
+    loop {
+        match ask(cfg, login, ui) {
+            Step::Ignore => return Outcome::Ignore,
+            Step::Allow => return Outcome::Allow,
+            Step::AskAgain if asked_again < cfg.ask_again => {
+                asked_again += 1;
+                if !ui.prompt(ASK_AGAIN_PROMPT) {
+                    return Outcome::Deny;
+                }
+                ui.log(&format!("{} asks again", login.user));
+            }
+            Step::AskAgain | Step::Deny => return Outcome::Deny,
+        }
+    }
+}
+
+const NO_ANSWER: &str = "No answer from a parent yet. Try again later.";
+
+enum Step {
+    Ignore,
+    Allow,
+    Deny,
+    /// Refused, but asking again could help.
+    AskAgain,
+}
+
+/// Send one login request to the agent and wait for the answer.
+fn ask(cfg: &Config, login: &LoginInfo, ui: &dyn Ui) -> Step {
     let unavailable = |why: &str| {
         ui.log(&format!("agent unavailable for {}: {why}", login.user));
         if cfg.fail_open {
-            Outcome::Allow
+            Step::Allow
         } else {
             ui.error("Family Safety is not running on this computer. Please ask a parent.");
-            Outcome::Deny
+            Step::Deny
         }
     };
 
@@ -164,15 +208,15 @@ pub fn gate(cfg: &Config, login: &LoginInfo, is_child: io::Result<bool>, ui: &dy
     loop {
         let left = cfg.timeout.saturating_sub(started.elapsed());
         if left.is_zero() {
-            ui.error("No answer from a parent yet. Try again later.");
-            return Outcome::Deny;
+            ui.error(NO_ANSWER);
+            return Step::AskAgain;
         }
         let wait = left.min(cfg.refresh);
         if let Err(e) = reader.get_ref().set_read_timeout(Some(wait)) {
             return unavailable(&e.to_string());
         }
         match read_line::<_, Reply>(&mut reader) {
-            Ok(Some(Reply::Unmanaged)) => return Outcome::Ignore,
+            Ok(Some(Reply::Unmanaged)) => return Step::Ignore,
             Ok(Some(Reply::Granted { remaining_secs })) => {
                 if announced {
                     ui.info(&format!(
@@ -181,19 +225,26 @@ pub fn gate(cfg: &Config, login: &LoginInfo, is_child: io::Result<bool>, ui: &dy
                     ));
                 }
                 ui.log(&format!("{} allowed, {remaining_secs}s left", login.user));
-                return Outcome::Allow;
+                return Step::Allow;
             }
             Ok(Some(Reply::Pending { message })) => {
                 ui.info(&message);
                 announced = true;
             }
-            Ok(Some(Reply::Denied { message })) => {
+            Ok(Some(Reply::Denied {
+                message,
+                can_ask_again,
+            })) => {
                 ui.error(&message);
-                return Outcome::Deny;
+                return if can_ask_again {
+                    Step::AskAgain
+                } else {
+                    Step::Deny
+                };
             }
             Ok(Some(Reply::TimedOut)) => {
-                ui.error("No answer from a parent yet. Try again later.");
-                return Outcome::Deny;
+                ui.error(NO_ANSWER);
+                return Step::AskAgain;
             }
             Ok(Some(other)) => return unavailable(&format!("unexpected reply {other:?}")),
             Ok(None) => return unavailable("agent closed the connection"),
@@ -227,6 +278,11 @@ impl Ui for PamUi<'_> {
     }
     fn error(&self, msg: &str) {
         let _ = self.pamh.conv(Some(msg), PamMsgStyle::ERROR_MSG);
+    }
+    fn prompt(&self, msg: &str) -> bool {
+        self.pamh
+            .conv(Some(msg), PamMsgStyle::PROMPT_ECHO_ON)
+            .is_ok()
     }
     fn log(&self, msg: &str) {
         if self.debug {
@@ -292,9 +348,16 @@ mod tests {
     use std::os::unix::net::UnixListener;
     use std::thread;
 
+    /// Records what the child would see; answers `.1` prompts, then cancels.
     #[derive(Default)]
-    struct Rec(RefCell<Vec<String>>);
+    struct Rec(RefCell<Vec<String>>, std::cell::Cell<u32>);
     impl Ui for Rec {
+        fn prompt(&self, m: &str) -> bool {
+            self.0.borrow_mut().push(format!("prompt: {m}"));
+            let left = self.1.get();
+            self.1.set(left.saturating_sub(1));
+            left > 0
+        }
         fn info(&self, m: &str) {
             self.0.borrow_mut().push(format!("info: {m}"));
         }
@@ -315,18 +378,27 @@ mod tests {
 
     /// Start a fake agent that answers with `replies`, pausing `gap` between them.
     fn fake_agent(replies: Vec<Reply>, gap: Duration) -> (tempdir::Dir, Config) {
+        fake_agent_calls(vec![replies], gap)
+    }
+
+    /// Like `fake_agent`, answering one connection per entry of `calls`.
+    fn fake_agent_calls(calls: Vec<Vec<Reply>>, gap: Duration) -> (tempdir::Dir, Config) {
         let dir = tempdir::Dir::new();
         let path = dir.path("agent.sock");
         let listener = UnixListener::bind(&path).unwrap();
         thread::spawn(move || {
-            let (s, _) = listener.accept().unwrap();
-            let mut r = BufReader::new(s.try_clone().unwrap());
-            let req: Request = read_line(&mut r).unwrap().unwrap();
-            assert!(matches!(req, Request::Login { .. }));
-            let mut w = s;
-            for rep in replies {
-                write_line(&mut w, &rep).unwrap();
-                thread::sleep(gap);
+            let mut open = Vec::new();
+            for replies in calls {
+                let (s, _) = listener.accept().unwrap();
+                let mut r = BufReader::new(s.try_clone().unwrap());
+                let req: Request = read_line(&mut r).unwrap().unwrap();
+                assert!(matches!(req, Request::Login { .. }));
+                let mut w = s;
+                for rep in replies {
+                    write_line(&mut w, &rep).unwrap();
+                    thread::sleep(gap);
+                }
+                open.push(w);
             }
             thread::sleep(Duration::from_secs(5));
         });
@@ -369,6 +441,7 @@ mod tests {
             "refresh=0",
             "fail_open",
             "debug",
+            "ask_again=2",
             "bogus",
         ]
         .map(String::from)
@@ -378,6 +451,7 @@ mod tests {
         assert_eq!(c.timeout, Duration::from_secs(5));
         assert_eq!(c.refresh, Duration::from_secs(30), "refresh=0 is rejected");
         assert!(c.fail_open && c.debug);
+        assert_eq!(c.ask_again, 2);
         assert_eq!(unknown, vec!["refresh=0", "bogus"]);
     }
 
@@ -469,13 +543,84 @@ mod tests {
                 },
                 Reply::Denied {
                     message: "Not now.".into(),
+                    can_ask_again: true,
                 },
             ],
             Duration::from_millis(50),
         );
         let ui = Rec::default();
         assert_eq!(gate(&cfg, &login(), Ok(true), &ui), Outcome::Deny);
-        assert_eq!(ui.0.borrow().last().unwrap(), "error: Not now.");
+        assert_eq!(
+            ui.0.borrow().last().unwrap(),
+            "error: Not now.",
+            "ask_again is off by default"
+        );
+    }
+
+    fn not_now() -> Vec<Reply> {
+        vec![Reply::Denied {
+            message: "A parent said not now.".into(),
+            can_ask_again: true,
+        }]
+    }
+
+    #[test]
+    fn asks_again_after_not_now() {
+        let (_d, mut cfg) = fake_agent_calls(
+            vec![
+                not_now(),
+                vec![Reply::Granted {
+                    remaining_secs: 900,
+                }],
+            ],
+            Duration::ZERO,
+        );
+        cfg.ask_again = 3;
+        let ui = Rec(RefCell::default(), 1.into());
+        assert_eq!(gate(&cfg, &login(), Ok(true), &ui), Outcome::Allow);
+        assert_eq!(
+            *ui.0.borrow(),
+            vec![
+                "error: A parent said not now.",
+                "prompt: Press Enter to ask again"
+            ]
+        );
+    }
+
+    #[test]
+    fn ask_again_cancelled_or_used_up() {
+        let (_d, mut cfg) = fake_agent_calls(vec![not_now(), not_now()], Duration::ZERO);
+        cfg.ask_again = 1;
+        let ui = Rec(RefCell::default(), 5.into());
+        assert_eq!(gate(&cfg, &login(), Ok(true), &ui), Outcome::Deny);
+        assert_eq!(
+            ui.0.borrow()
+                .iter()
+                .filter(|m| m.starts_with("prompt"))
+                .count(),
+            1,
+            "only ask_again=1 extra request"
+        );
+
+        let (_d, mut cfg) = fake_agent_calls(vec![not_now()], Duration::ZERO);
+        cfg.ask_again = 3;
+        let ui = Rec::default(); // cancels the prompt
+        assert_eq!(gate(&cfg, &login(), Ok(true), &ui), Outcome::Deny);
+    }
+
+    #[test]
+    fn final_refusal_does_not_offer_asking_again() {
+        let (_d, mut cfg) = fake_agent(
+            vec![Reply::Denied {
+                message: "Ask a parent to add you first.".into(),
+                can_ask_again: false,
+            }],
+            Duration::ZERO,
+        );
+        cfg.ask_again = 3;
+        let ui = Rec(RefCell::default(), 5.into());
+        assert_eq!(gate(&cfg, &login(), Ok(true), &ui), Outcome::Deny);
+        assert!(!ui.0.borrow().iter().any(|m| m.starts_with("prompt")));
     }
 
     #[test]

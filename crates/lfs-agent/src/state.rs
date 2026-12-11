@@ -1,9 +1,10 @@
 //! The agent's bookkeeping: waiting requests, grants and what to enforce.
 //! Every method takes `now` so the logic can be tested without waiting.
 
-use lfs_proto::{GrantInfo, PendingInfo, MAX_GRANT_MIN};
+use lfs_proto::{AskStatus, GrantInfo, PendingInfo, MAX_GRANT_MIN};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Warn the child when this much time is left.
 pub const WARN_AT: [Duration; 2] = [Duration::from_secs(5 * 60), Duration::from_secs(60)];
@@ -16,6 +17,23 @@ struct Pending {
     waiters: usize,
 }
 
+/// Give up on a request for more time that nobody answers.
+pub const ASK_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+/// After "not now", wait this long before the child may ask again.
+pub const ASK_COOLDOWN: Duration = Duration::from_secs(60);
+/// Keep showing how a request ended for this long.
+const ASK_SHOW_RESULT: Duration = Duration::from_secs(120);
+/// Largest amount a child can ask for in one go.
+pub const ASK_MAX_MIN: u32 = 180;
+
+/// The child asked for more time from their desktop.
+#[derive(Debug)]
+struct Ask {
+    status: AskStatus,
+    /// When it was asked, or when it was answered.
+    at: Instant,
+}
+
 #[derive(Debug)]
 struct Grant {
     until: Instant,
@@ -23,6 +41,30 @@ struct Grant {
     warned: usize,
     /// Came from the hub, so the hub can change or end it.
     from_hub: bool,
+}
+
+/// A grant as saved on disk, with its end as wall-clock time, so it survives
+/// a restart of the agent or the computer (and keeps running while it's off).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct SavedGrant {
+    pub user: String,
+    /// Seconds since 1970 when the time runs out.
+    pub until: u64,
+    #[serde(default)]
+    pub from_hub: bool,
+}
+
+fn unix_secs(t: SystemTime) -> u64 {
+    t.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+/// Did the grants change enough to be worth saving again? Ends that moved by a
+/// second or two are just rounding between the two clocks.
+pub fn saved_differs(a: &[SavedGrant], b: &[SavedGrant]) -> bool {
+    a.len() != b.len()
+        || a.iter().zip(b).any(|(x, y)| {
+            x.user != y.user || x.from_hub != y.from_hub || x.until.abs_diff(y.until) > 2
+        })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,6 +83,7 @@ pub struct State {
     denials: HashMap<String, u64>,
     /// When a grant ran out; cleared once the session is ended or time is added.
     expired: HashMap<String, Instant>,
+    asks: HashMap<String, Ask>,
 }
 
 impl State {
@@ -51,6 +94,57 @@ impl State {
             grants: HashMap::new(),
             denials: HashMap::new(),
             expired: HashMap::new(),
+            asks: HashMap::new(),
+        }
+    }
+
+    /// The child asks for `minutes` more from their desktop.
+    pub fn ask_more(&mut self, user: &str, minutes: u32, now: Instant) -> Result<(), String> {
+        if minutes == 0 || minutes > ASK_MAX_MIN {
+            return Err(format!("minutes must be between 1 and {ASK_MAX_MIN}"));
+        }
+        match self.ask_status(user, now) {
+            AskStatus::Waiting { .. } => {
+                return Err("You already asked. Waiting for a parent.".into());
+            }
+            AskStatus::Denied
+                if now.saturating_duration_since(self.asks[user].at) < ASK_COOLDOWN =>
+            {
+                return Err("A parent said not now. You can ask again in a minute.".into());
+            }
+            _ => {}
+        }
+        self.asks.insert(
+            user.to_owned(),
+            Ask {
+                status: AskStatus::Waiting { minutes },
+                at: now,
+            },
+        );
+        Ok(())
+    }
+
+    /// End a waiting request for more time with `status`.
+    pub fn answer_ask(&mut self, user: &str, status: AskStatus, now: Instant) {
+        if let Some(a) = self.asks.get_mut(user) {
+            if matches!(a.status, AskStatus::Waiting { .. }) {
+                a.status = status;
+                a.at = now;
+            }
+        }
+    }
+
+    pub fn ask_status(&self, user: &str, now: Instant) -> AskStatus {
+        match self.asks.get(user) {
+            Some(a) if matches!(a.status, AskStatus::Waiting { .. }) => {
+                if now.saturating_duration_since(a.at) >= ASK_TIMEOUT {
+                    AskStatus::NoAnswer
+                } else {
+                    a.status
+                }
+            }
+            Some(a) if now.saturating_duration_since(a.at) < ASK_SHOW_RESULT => a.status,
+            _ => AskStatus::None,
         }
     }
 
@@ -114,6 +208,7 @@ impl State {
         );
         self.pending.remove(user);
         self.expired.remove(user);
+        self.answer_ask(user, AskStatus::Approved, now);
         Ok(left)
     }
 
@@ -149,6 +244,12 @@ impl State {
         self.expired.remove(user);
     }
 
+    /// The hub approved a request: set the time it reports.
+    pub fn hub_approved(&mut self, user: &str, left: Duration, now: Instant) {
+        self.set_hub_grant(user, left, now);
+        self.answer_ask(user, AskStatus::Approved, now);
+    }
+
     /// Bring hub grants in line with the hub's list: update those it lists,
     /// and end those it no longer lists (a parent pressed *End now*).
     pub fn sync_hub(&mut self, hub: &HashMap<String, Duration>, now: Instant) {
@@ -173,11 +274,13 @@ impl State {
         }
     }
 
-    pub fn deny(&mut self, user: &str) -> Result<(), String> {
-        if self.pending.remove(user).is_none() {
+    pub fn deny(&mut self, user: &str, now: Instant) -> Result<(), String> {
+        let asked = matches!(self.ask_status(user, now), AskStatus::Waiting { .. });
+        if self.pending.remove(user).is_none() && !asked {
             return Err(format!("no waiting request for {user}"));
         }
         *self.denials.entry(user.to_owned()).or_default() += 1;
+        self.answer_ask(user, AskStatus::Denied, now);
         Ok(())
     }
 
@@ -222,6 +325,56 @@ impl State {
         actions
     }
 
+    /// The running grants, for saving. `wall` is the clock time at `now`.
+    pub fn saved(&self, now: Instant, wall: SystemTime) -> Vec<SavedGrant> {
+        let mut v: Vec<_> = self
+            .grants
+            .iter()
+            .filter(|(_, g)| g.until > now)
+            .map(|(u, g)| SavedGrant {
+                user: u.clone(),
+                until: unix_secs(wall + (g.until - now)),
+                from_hub: g.from_hub,
+            })
+            .collect();
+        v.sort_by(|a, b| a.user.cmp(&b.user));
+        v
+    }
+
+    /// Bring back grants saved before a restart. Ones that ran out while the
+    /// agent was stopped stay ended.
+    pub fn restore(&mut self, saved: &[SavedGrant], now: Instant, wall: SystemTime) {
+        let wall = unix_secs(wall);
+        for g in saved {
+            if g.until <= wall || !lfs_proto::is_valid_username(&g.user) {
+                continue;
+            }
+            let left = Duration::from_secs(g.until - wall);
+            self.grants.insert(
+                g.user.clone(),
+                Grant {
+                    until: now + left,
+                    warned: WARN_AT.iter().filter(|w| left <= **w).count(),
+                    from_hub: g.from_hub,
+                },
+            );
+        }
+    }
+
+    /// A child is logged in but has no time: this happens when the agent
+    /// restarts after their time ran out. Lock now and log out after the
+    /// grace period, as if the time had just run out. Returns whether to lock.
+    pub fn logged_in_without_time(&mut self, user: &str, now: Instant) -> bool {
+        if self.remaining(user, now).is_some()
+            || self.grants.contains_key(user)
+            || self.expired.contains_key(user)
+        {
+            return false;
+        }
+        self.expired.insert(user.to_owned(), now);
+        true
+    }
+
     pub fn status(&self, now: Instant) -> (Vec<PendingInfo>, Vec<GrantInfo>) {
         let mut pending: Vec<_> = self
             .pending
@@ -232,6 +385,17 @@ impl State {
                 waiting_secs: now.saturating_duration_since(p.since).as_secs(),
             })
             .collect();
+        for (u, a) in &self.asks {
+            if let AskStatus::Waiting { minutes } = self.ask_status(u, now) {
+                if !self.pending.contains_key(u) {
+                    pending.push(PendingInfo {
+                        user: u.clone(),
+                        service: format!("asks +{minutes} min"),
+                        waiting_secs: now.saturating_duration_since(a.at).as_secs(),
+                    });
+                }
+            }
+        }
         pending.sort_by(|a, b| a.user.cmp(&b.user));
         let mut grants: Vec<_> = self
             .grants
@@ -289,9 +453,9 @@ mod tests {
     fn deny_needs_a_waiting_request() {
         let t0 = Instant::now();
         let mut s = st();
-        assert!(s.deny("kid").is_err());
+        assert!(s.deny("kid", t0).is_err());
         s.add_waiter("kid", "gdm-password", t0);
-        s.deny("kid").unwrap();
+        s.deny("kid", t0).unwrap();
         assert_eq!(s.denial_count("kid"), 1);
         assert!(s.status(t0).0.is_empty());
     }
@@ -418,6 +582,121 @@ mod tests {
             Some(28 * MIN),
             "local grants are left alone"
         );
+    }
+
+    #[test]
+    fn saves_and_restores_across_restart() {
+        let t0 = Instant::now();
+        let w0 = UNIX_EPOCH + Duration::from_secs(1_000_000);
+        let mut s = st();
+        s.approve("kid", 30, t0).unwrap();
+        s.set_hub_grant("ali", 3 * MIN, t0);
+        s.approve("old", 1, t0).unwrap();
+        let saved = s.saved(t0, w0);
+        assert_eq!(
+            saved,
+            vec![
+                SavedGrant {
+                    user: "ali".into(),
+                    until: 1_000_180,
+                    from_hub: true
+                },
+                SavedGrant {
+                    user: "kid".into(),
+                    until: 1_001_800,
+                    from_hub: false
+                },
+                SavedGrant {
+                    user: "old".into(),
+                    until: 1_000_060,
+                    from_hub: false
+                },
+            ]
+        );
+
+        // Ten minutes later (agent or computer was off), in a new process.
+        let t1 = Instant::now();
+        let mut s = st();
+        s.restore(&saved, t1, w0 + 10 * MIN);
+        assert_eq!(s.remaining("kid", t1), Some(20 * MIN), "no extra time");
+        assert_eq!(s.remaining("ali", t1), None);
+        assert_eq!(s.remaining("old", t1), None);
+        assert_eq!(s.saved(t1, w0 + 10 * MIN).len(), 1);
+        // The restored grant still warns and ends.
+        assert_eq!(
+            s.tick(t1 + 15 * MIN),
+            vec![Action::Warn {
+                user: "kid".into(),
+                secs_left: 300
+            }]
+        );
+    }
+
+    #[test]
+    fn saving_ignores_clock_rounding() {
+        let a = |until| {
+            vec![SavedGrant {
+                user: "kid".into(),
+                until,
+                from_hub: false,
+            }]
+        };
+        assert!(!saved_differs(&a(100), &a(101)));
+        assert!(saved_differs(&a(100), &a(160)));
+        assert!(saved_differs(&a(100), &[]));
+    }
+
+    #[test]
+    fn logged_in_without_time_locks_then_logs_out() {
+        let t0 = Instant::now();
+        let mut s = st();
+        s.approve("kid", 30, t0).unwrap();
+        assert!(!s.logged_in_without_time("kid", t0), "has time");
+        assert!(s.logged_in_without_time("ali", t0));
+        assert!(!s.logged_in_without_time("ali", t0), "only once");
+        assert_eq!(
+            s.tick(t0 + MIN),
+            vec![Action::Terminate { user: "ali".into() }]
+        );
+        // A parent can still add time during the grace period.
+        assert!(s.logged_in_without_time("sam", t0));
+        s.approve("sam", 15, t0).unwrap();
+        assert!(s.tick(t0 + 2 * MIN).is_empty());
+    }
+
+    #[test]
+    fn asking_for_more_time() {
+        let t0 = Instant::now();
+        let mut s = st();
+        s.approve("kid", 10, t0).unwrap();
+        assert_eq!(s.ask_status("kid", t0), AskStatus::None);
+        assert!(s.ask_more("kid", 0, t0).is_err());
+        s.ask_more("kid", 30, t0).unwrap();
+        assert_eq!(s.ask_status("kid", t0), AskStatus::Waiting { minutes: 30 });
+        assert!(s.ask_more("kid", 15, t0).is_err(), "one at a time");
+        assert_eq!(s.status(t0).0[0].service, "asks +30 min");
+
+        // A parent approves on this computer.
+        assert_eq!(s.approve("kid", 30, t0 + MIN).unwrap(), 39 * MIN);
+        assert_eq!(s.ask_status("kid", t0 + MIN), AskStatus::Approved);
+        assert!(s.status(t0 + MIN).0.is_empty());
+        assert_eq!(s.ask_status("kid", t0 + 4 * MIN), AskStatus::None);
+
+        // Not now, then a short wait before asking again.
+        s.ask_more("kid", 60, t0 + 5 * MIN).unwrap();
+        s.deny("kid", t0 + 5 * MIN).unwrap();
+        assert_eq!(s.ask_status("kid", t0 + 5 * MIN), AskStatus::Denied);
+        assert!(s.ask_more("kid", 15, t0 + 5 * MIN).is_err());
+        s.ask_more("kid", 15, t0 + 6 * MIN).unwrap();
+
+        // Nobody answers.
+        assert_eq!(s.ask_status("kid", t0 + 16 * MIN), AskStatus::NoAnswer);
+        s.ask_more("kid", 15, t0 + 16 * MIN).unwrap();
+
+        // The hub approves.
+        s.hub_approved("kid", 20 * MIN, t0 + 17 * MIN);
+        assert_eq!(s.ask_status("kid", t0 + 17 * MIN), AskStatus::Approved);
+        assert_eq!(s.remaining("kid", t0 + 17 * MIN), Some(20 * MIN));
     }
 
     #[test]

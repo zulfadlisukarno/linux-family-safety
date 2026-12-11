@@ -8,7 +8,7 @@ The hub is the family's home base: parents use its web app to approve time, and 
 
 It needs very little: a few MB of memory and disk.
 
-> **Status (step 2, part 2):** the hub, its parent web app, HTTPS and pairing children's computers are done. The child's own "ask for more time" button comes in part 3. Not ready for real use yet.
+> **Status (step 2, part 3):** the hub, its parent web app, HTTPS, pairing children's computers and children asking for more time from their desktop are done. A two-computer test on real Ubuntu comes next. Not ready for real use yet.
 
 ## Install
 
@@ -53,6 +53,12 @@ On first install it prints the links, an 8-digit **setup code** and the hub's **
 
 The computer is paired once the hub lists it. A code works once; 5 wrong tries cancel it. To unpair, press **Remove** in the hub, or run `sudo lfs-agent unpair` on the computer.
 
+## On the child's computer
+
+- After signing in, the child sees the time left in the top bar (for example `45m`). Its menu has **Ask for more time** with 15 minutes, 30 minutes and 1 hour. The request shows up on the hub's Home page, and the child gets a notification with the answer. One request at a time; after **Not now** the child can ask again after a minute. On desktops without a top-bar icon area (plain GNOME without the AppIndicator extension), `lfs-helper status` and `lfs-helper ask 30` do the same in a terminal.
+- If a parent says **Not now** at the login screen, or nobody answers, the child can press Enter to ask again (up to 3 times per sign-in).
+- Approved time survives a restart of the computer, and keeps running while it is off.
+
 If the hub can't be reached when a child logs in, the computer says so and a parent can still approve on that computer with `sudo lfs-agent approve <child> <minutes>`.
 
 On a phone, use the browser's *Add to Home screen* to open the hub like an app.
@@ -61,7 +67,7 @@ On a phone, use the browser's *Add to Home screen* to open the hub like an app.
 
 The **Home** page updates by itself every few seconds:
 
-- **Waiting for you:** a child is at the login screen. Pick 15 min, 30 min, 1 hour, 2 hours, 3 hours, type a custom number of minutes, or press **Not now**.
+- **Waiting for you:** a child is at the login screen, or asks for more time from their desktop (*"Aisyah asks for 30 min more on Study PC"*). Pick 15 min, 30 min, 1 hour, 2 hours, 3 hours, type a custom number of minutes, or press **Not now**. For a request for more time, the amount the child asked for comes first, as **Give 30 min**.
 - **Time left:** children using time right now. Add 15 min, 30 min or 1 hour, or press **End now**.
 
 Time belongs to the child, not the computer: 30 minutes approved on the study PC also covers the lounge PC.
@@ -88,6 +94,7 @@ Used by `lfs-agent` over HTTPS. Pairing calls need no key; every other call send
 | `POST /api/v1/pair/start` `{"msg":"…"}` | Pairing, step 1: the agent's SPAKE2 message. Answers the hub's message and its proof. Counts one try against the code. |
 | `POST /api/v1/pair/finish` `{"session":"…","proof":"…","hostname":"…"}` | Pairing, step 2: the agent's proof. Answers the computer's key and name. |
 | `POST /api/v1/device/login` `{"child":"aisyah","service":"gdm-password"}` | Ask for time. Answers `granted` (with `remaining_secs`), `pending` (with `request_id`) or `unknown_child`. |
+| `POST /api/v1/device/more` `{"child":"aisyah","minutes":30}` | The child asks for more time from their desktop. Answers `pending` (with `request_id`) or `unknown_child`. |
 | `GET /api/v1/device/requests/{id}?wait=20` | Wait up to `wait` seconds (max 30) for the parent. Answers `pending`, `granted`, `denied`, `cancelled` or `expired`. |
 | `POST /api/v1/device/requests/{id}/cancel` | The child gave up waiting. |
 | `GET /api/v1/device/grants` | Time left for every child, for enforcement. |

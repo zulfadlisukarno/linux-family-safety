@@ -8,6 +8,7 @@
 //! Usage:
 //!   lfs-agent run [--socket PATH] [--group NAME] [--listen ADDR] [--key-file PATH]
 //!                 [--wait SECONDS] [--grace SECONDS]
+//!                 [--config PATH] [--grants-file PATH] [--user-socket PATH]
 //!   lfs-agent status | approve USER MINUTES | deny USER | revoke USER   [--socket PATH]
 //!   lfs-agent pair [--hub ADDRESS] [--code CODE] | unpair   [--config PATH]
 
@@ -27,12 +28,14 @@ use std::time::Duration;
 
 pub struct Options {
     pub socket: String,
+    pub user_socket: String,
     pub group: String,
     pub listen: Option<String>,
     pub key_file: String,
     pub wait: Duration,
     pub grace: Duration,
     pub config: String,
+    pub grants_file: String,
     pub hub: Option<String>,
     pub code: Option<String>,
 }
@@ -41,12 +44,14 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             socket: lfs_proto::DEFAULT_SOCKET.into(),
+            user_socket: lfs_proto::DEFAULT_USER_SOCKET.into(),
             group: lfs_proto::DEFAULT_CHILD_GROUP.into(),
             listen: None,
             key_file: "/etc/lfs/parent.key".into(),
             wait: Duration::from_secs(300),
             grace: Duration::from_secs(60),
             config: config::DEFAULT_PATH.into(),
+            grants_file: "/var/lib/lfs-agent/grants.json".into(),
             hub: None,
             code: None,
         }
@@ -55,7 +60,7 @@ impl Default for Options {
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage:\n  lfs-agent run [--socket PATH] [--group NAME] [--listen ADDR] [--key-file PATH] [--wait SECS] [--grace SECS]\n  lfs-agent status | approve USER MINUTES | deny USER | revoke USER  [--socket PATH]\n  lfs-agent pair [--hub ADDRESS] [--code CODE] | unpair  [--config PATH]"
+        "usage:\n  lfs-agent run [--socket PATH] [--group NAME] [--listen ADDR] [--key-file PATH] [--wait SECS] [--grace SECS] [--config PATH] [--grants-file PATH] [--user-socket PATH]\n  lfs-agent status | approve USER MINUTES | deny USER | revoke USER  [--socket PATH]\n  lfs-agent pair [--hub ADDRESS] [--code CODE] | unpair  [--config PATH]"
     );
     ExitCode::from(2)
 }
@@ -80,6 +85,10 @@ fn main() -> ExitCode {
                 Some(v) => opts.socket = v,
                 None => return usage(),
             },
+            "--user-socket" => match value() {
+                Some(v) => opts.user_socket = v,
+                None => return usage(),
+            },
             "--group" => match value() {
                 Some(v) => opts.group = v,
                 None => return usage(),
@@ -90,6 +99,10 @@ fn main() -> ExitCode {
             },
             "--config" => match value() {
                 Some(v) => opts.config = v,
+                None => return usage(),
+            },
+            "--grants-file" => match value() {
+                Some(v) => opts.grants_file = v,
                 None => return usage(),
             },
             "--hub" => match value() {

@@ -42,6 +42,25 @@ fn sessions(user: &str) -> Vec<String> {
         .collect()
 }
 
+/// Users with an open session who are in `group`.
+pub fn logged_in_children(group: &str) -> Vec<String> {
+    let out = Command::new("loginctl")
+        .args(["list-users", "--no-legend", "--no-pager"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    // Columns: UID USER [LINGER STATE]
+    out.lines()
+        .filter_map(|l| l.split_whitespace().nth(1))
+        .filter(|u| lfs_proto::is_valid_username(u))
+        .filter(|u| lfs_proto::is_member(u, group).unwrap_or(false))
+        .filter(|u| !sessions(u).is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
 fn text_left(secs: u64) -> String {
     match secs.div_ceil(60) {
         1 => "1 minute".into(),
