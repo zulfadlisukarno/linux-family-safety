@@ -137,9 +137,12 @@ async fn login(
             remaining_secs: secs,
         }));
     }
-    let id = db::open_request(&st.db, child.id, dev.id, &service, None)
+    let (id, created) = db::open_request(&st.db, child.id, dev.id, &service, None)
         .await
         .map_err(internal)?;
+    if created {
+        crate::push::announce_request(&st, id);
+    }
     tracing::info!("{} asks for time on {}", child.username, dev.name);
     st.notify();
     Ok(Json(LoginReply::Pending { request_id: id }))
@@ -165,9 +168,12 @@ async fn more_time(
     else {
         return Ok(Json(LoginReply::UnknownChild));
     };
-    let id = db::open_request(&st.db, child.id, dev.id, "more-time", Some(body.minutes))
+    let (id, created) = db::open_request(&st.db, child.id, dev.id, "more-time", Some(body.minutes))
         .await
         .map_err(internal)?;
+    if created {
+        crate::push::announce_request(&st, id);
+    }
     tracing::info!(
         "{} asks for {} more minutes on {}",
         child.username,

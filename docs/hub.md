@@ -64,6 +64,20 @@ If the hub can't be reached when a child logs in, the computer says so and a par
 
 On a phone, use the browser's *Add to Home screen* to open the hub like an app.
 
+## Phone notifications
+
+The hub can tell your phone (or a desktop browser) when a child is waiting, even when the hub page is closed. The notification has two buttons: **Give 30 min** (or the amount the child asked for) and **Not now**. Tap the notification itself to open the hub with all the time choices.
+
+To turn them on, open the hub on the phone, sign in, and press **Turn on** on the **Phone notifications** card on **Home**, then **Send a test**. Do this once on each phone or browser; each parent gets notifications on the devices they turned on.
+
+- **Android (Chrome, Firefox, Edge):** works in the browser. Install the hub's certificate first (*First run*, step 1), because browsers only allow notifications on pages they fully trust.
+- **iPhone and iPad:** needs iOS 16.4 or later. Install the hub's certificate and turn on full trust for it (*Settings > General > About > Certificate Trust Settings*). Then open the hub in Safari, use *Share > Add to Home Screen*, open the hub from the new icon, and press **Turn on** there.
+- **Linux, Windows or Mac desktop:** works in Chrome, Firefox and Edge once the certificate is installed. The browser must be running to show notifications.
+
+How it works: notifications travel through the phone maker's push service (Google for Android Chrome, Mozilla for Firefox, Apple for iPhone), so **the hub and the phone both need internet** for them. Everything else stays on your network. The content (child, computer, amount) is encrypted on the hub for that one phone, so the push service can't read it; it only sees that a message went to a phone, and when. Notifications expire after 5 minutes, so an old request doesn't pop up hours later. Pressing **Give** or **Not now** in the notification only works while the phone can reach the hub on your home network.
+
+If a notification never arrives: check that **Send a test** works, that notifications for the browser aren't silenced in the phone's settings, and that battery saving isn't stopping the browser. Press **Turn off** on the card to stop notifications on that device.
+
 ## Using it
 
 The **Home** page updates by itself every few seconds:
@@ -84,6 +98,7 @@ Run the installer again with a newer build to upgrade; your data stays. `sudo ./
 - All traffic uses HTTPS with the hub's own certificate authority. Its private key never leaves the hub (`ca.key`, readable only by the service). The site certificate is renewed automatically.
 - Pairing uses SPAKE2 with the 6-digit code, so someone on the network who sees the exchange learns nothing they can guess offline, and a fake hub can't pass the check without the code. The code also confirms the hub's certificate, so the computer then trusts only that certificate.
 - Each paired computer gets its own random key, stored hashed on the hub and readable only by root on the computer (`/etc/lfs/agent.json`). Removing a computer revokes its key.
+- Phone notifications are encrypted for each phone (Web Push, RFC 8291) and signed with the hub's own VAPID key, stored in its database. A push service that rejects a phone's subscription as gone makes the hub forget it.
 - The hub is meant for your home network. Don't forward its ports from the internet.
 
 ## API for children's computers

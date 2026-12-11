@@ -8,6 +8,7 @@ pub mod auth;
 pub mod certs;
 pub mod db;
 pub mod pair;
+pub mod push;
 pub mod util;
 pub mod web;
 
@@ -32,6 +33,8 @@ pub struct AppState {
     pub ca_der: Arc<Vec<u8>>,
     pub ca_fingerprint: String,
     pub pairings: Arc<pair::Sessions>,
+    /// Sends phone notifications; `None` until set up (and in most tests).
+    pub pusher: push::SharedPusher,
 }
 
 impl AppState {
@@ -44,6 +47,7 @@ impl AppState {
             ca_fingerprint: lfs_net::fingerprint(&ca_der),
             ca_der: Arc::new(ca_der),
             pairings: Arc::new(pair::Sessions::default()),
+            pusher: None,
         }
     }
 

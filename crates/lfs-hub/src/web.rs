@@ -36,6 +36,156 @@ pub fn routes() -> Router<AppState> {
         .route("/account/passphrase", post(change_passphrase))
         .route("/static/style.css", get(style))
         .route("/static/app.js", get(script))
+        .route("/sw.js", get(service_worker))
+        .route("/manifest.webmanifest", get(manifest))
+        .route("/static/icon.svg", get(icon))
+        .route("/push/key", get(push_key))
+        .route("/push/subscribe", post(push_subscribe))
+        .route("/push/unsubscribe", post(push_unsubscribe))
+        .route("/push/test", post(push_test))
+}
+
+// ---------- phone notifications ----------
+
+async fn service_worker() -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, "text/javascript"),
+            // Browsers check for a new service worker at most this often anyway.
+            (header::CACHE_CONTROL, "no-cache"),
+        ],
+        include_str!("../static/sw.js"),
+    )
+        .into_response()
+}
+
+async fn manifest() -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, "application/manifest+json"),
+            (header::CACHE_CONTROL, "max-age=3600"),
+        ],
+        include_str!("../static/manifest.webmanifest"),
+    )
+        .into_response()
+}
+
+async fn icon() -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, "image/svg+xml"),
+            (header::CACHE_CONTROL, "max-age=86400"),
+        ],
+        include_str!("../static/icon.svg"),
+    )
+        .into_response()
+}
+
+#[derive(serde::Serialize)]
+struct PushKey {
+    key: Option<String>,
+}
+
+async fn push_key(State(st): State<AppState>, _me: CurrentParent) -> axum::Json<PushKey> {
+    axum::Json(PushKey {
+        key: st.pusher.as_ref().map(|p| p.public_key.clone()),
+    })
+}
+
+#[derive(Deserialize)]
+pub struct SubscriptionKeys {
+    p256dh: String,
+    auth: String,
+}
+
+/// What `PushSubscription.toJSON()` gives in the browser, plus a label.
+#[derive(Deserialize)]
+pub struct SubscribeBody {
+    endpoint: String,
+    keys: SubscriptionKeys,
+    #[serde(default)]
+    label: String,
+}
+
+fn b64url_ok(s: &str, max: usize) -> bool {
+    !s.is_empty()
+        && s.len() <= max
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'=')
+}
+
+async fn push_subscribe(
+    State(st): State<AppState>,
+    CurrentParent(me): CurrentParent,
+    axum::Json(b): axum::Json<SubscribeBody>,
+) -> Result<StatusCode, AppError> {
+    // Only real push services: HTTPS URLs, and keys that look like keys.
+    let valid = b.endpoint.len() <= 1024
+        && b.endpoint
+            .parse::<http::Uri>()
+            .is_ok_and(|u| u.scheme_str() == Some("https") && u.host().is_some())
+        && b64url_ok(&b.keys.p256dh, 128)
+        && b64url_ok(&b.keys.auth, 64);
+    if !valid {
+        return Ok(StatusCode::BAD_REQUEST);
+    }
+    let label: String = b
+        .label
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(60)
+        .collect();
+    db::add_push_subscription(
+        &st.db,
+        me.id,
+        &b.endpoint,
+        &b.keys.p256dh,
+        &b.keys.auth,
+        &label,
+    )
+    .await?;
+    tracing::info!("{} turned on notifications ({label})", me.username);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct UnsubscribeBody {
+    endpoint: String,
+}
+
+async fn push_unsubscribe(
+    State(st): State<AppState>,
+    CurrentParent(me): CurrentParent,
+    axum::Json(b): axum::Json<UnsubscribeBody>,
+) -> Result<StatusCode, AppError> {
+    db::remove_push_endpoint(&st.db, me.id, &b.endpoint).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(serde::Serialize)]
+struct Sent {
+    sent: usize,
+}
+
+/// Send a test notification to the signed-in parent's devices.
+async fn push_test(
+    State(st): State<AppState>,
+    CurrentParent(me): CurrentParent,
+) -> axum::Json<Sent> {
+    let sent = match &st.pusher {
+        Some(p) => {
+            let msg = crate::push::PushMessage {
+                title: "Family Safety".into(),
+                body: "Notifications work on this device.".into(),
+                tag: "test".into(),
+                request_id: None,
+                minutes: None,
+            };
+            p.send_all(&st.db, Some(me.id), &msg).await
+        }
+        None => 0,
+    };
+    axum::Json(Sent { sent })
 }
 
 pub async fn security_headers(req: Request, next: Next) -> Response {

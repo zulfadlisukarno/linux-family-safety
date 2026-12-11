@@ -80,6 +80,16 @@ impl Hub {
         self.send(req).await
     }
 
+    async fn post_json(&self, uri: &str, body: Value) -> Res {
+        let req = self
+            .base("POST", uri)
+            .header(header::ORIGIN, format!("http://{HOST}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        self.send(req).await
+    }
+
     async fn api(
         &self,
         method: &str,
@@ -783,4 +793,190 @@ async fn computer_reports_local_time() {
     let page = hub.get("/live").await.body;
     assert!(page.contains("<b>Kid</b>: 15 min left"), "{page}");
     assert!(page.contains("End now"));
+}
+
+/// Records pushes instead of sending them, and answers with `status`.
+#[derive(Clone, Default)]
+struct Recorder {
+    sent: std::sync::Arc<std::sync::Mutex<Vec<Request<Vec<u8>>>>>,
+    status: std::sync::Arc<std::sync::atomic::AtomicU16>,
+}
+
+impl lfs_hub::push::Transport for Recorder {
+    fn send(
+        &self,
+        req: Request<Vec<u8>>,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<u16, String>> + Send + '_>> {
+        self.sent.lock().unwrap().push(req);
+        let s = self.status.load(std::sync::atomic::Ordering::Relaxed);
+        Box::pin(async move { Ok(s) })
+    }
+}
+
+/// A browser's push keys, as `PushSubscription.toJSON()` gives them.
+fn browser_keys() -> (web_push_native::p256::SecretKey, [u8; 16], Value) {
+    use base64ct::{Base64UrlUnpadded, Encoding};
+    use web_push_native::p256::elliptic_curve::sec1::ToSec1Point;
+    use web_push_native::p256::elliptic_curve::Generate;
+    let secret = web_push_native::p256::SecretKey::generate();
+    let public = secret.public_key().as_affine().to_sec1_point(false);
+    let auth: [u8; 16] = rand::random();
+    let keys = json!({
+        "p256dh": Base64UrlUnpadded::encode_string(public.as_bytes()),
+        "auth": Base64UrlUnpadded::encode_string(&auth),
+    });
+    (secret, auth, keys)
+}
+
+async fn wait_for_pushes(rec: &Recorder, n: usize) {
+    for _ in 0..100 {
+        if rec.sent.lock().unwrap().len() >= n {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!(
+        "expected {n} push(es), got {}",
+        rec.sent.lock().unwrap().len()
+    );
+}
+
+#[tokio::test]
+async fn phones_get_notified_of_requests() {
+    let rec = Recorder::default();
+    rec.status.store(201, std::sync::atomic::Ordering::Relaxed);
+    let db = db::open("sqlite::memory:").await.unwrap();
+    let mut state = AppState::new(db, b"test CA certificate".to_vec());
+    let pusher = lfs_hub::push::Pusher::load(&state.db, Box::new(rec.clone()))
+        .await
+        .unwrap();
+    let public_key = pusher.public_key.clone();
+    state.pusher = Some(std::sync::Arc::new(pusher));
+    let mut hub = Hub {
+        app: app(state.clone()),
+        state,
+        cookie: None,
+    };
+    hub.set_up().await;
+    hub.post("/children", "username=kid&display_name=Kid").await;
+    let token = hub.add_computer("Study+PC").await;
+
+    // The page gets the key to subscribe with; the same one after a restart.
+    let r = hub.get("/push/key").await;
+    let v: Value = serde_json::from_str(&r.body).unwrap();
+    assert_eq!(v["key"], public_key.as_str());
+    let again = lfs_hub::push::Pusher::load(&hub.state.db, Box::new(Recorder::default()))
+        .await
+        .unwrap();
+    assert_eq!(again.public_key, public_key, "VAPID key is kept");
+
+    // Subscribing: only HTTPS push endpoints, only from the hub's own pages.
+    let (secret, auth, keys) = browser_keys();
+    let endpoint = "https://push.example.com/send/abc";
+    let r = hub
+        .post_json(
+            "/push/subscribe",
+            json!({"endpoint": "http://10.0.0.1/x", "keys": keys}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    let req = hub
+        .base("POST", "/push/subscribe")
+        .header(header::ORIGIN, "https://evil.example")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({"endpoint": endpoint, "keys": keys}).to_string(),
+        ))
+        .unwrap();
+    assert_eq!(hub.send(req).await.status, StatusCode::FORBIDDEN);
+    let r = hub
+        .post_json(
+            "/push/subscribe",
+            json!({"endpoint": endpoint, "keys": keys, "label": "Android"}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+
+    // A child at the login screen: one push, encrypted for that browser.
+    let (_, v) = hub
+        .api(
+            "POST",
+            "/api/v1/device/login",
+            &token,
+            Some(json!({"child": "kid", "service": "gdm-password"})),
+        )
+        .await;
+    let id = v["request_id"].as_i64().unwrap();
+    wait_for_pushes(&rec, 1).await;
+    let push = rec.sent.lock().unwrap().remove(0);
+    assert_eq!(push.uri(), endpoint);
+    assert_eq!(push.headers()["Content-Encoding"], "aes128gcm");
+    assert_eq!(push.headers()["Urgency"], "high");
+    assert_eq!(push.headers()["TTL"], "300");
+    assert!(push.headers()["Authorization"]
+        .to_str()
+        .unwrap()
+        .starts_with("vapid t="));
+    let plain = web_push_native::decrypt(push.into_body(), &secret, &auth).unwrap();
+    let msg: Value = serde_json::from_slice(&plain).unwrap();
+    assert_eq!(msg["title"], "Kid asks for time");
+    assert_eq!(msg["body"], "Kid wants to use Study PC.");
+    assert_eq!(msg["request_id"], id);
+
+    // Asking again for the same request doesn't notify twice.
+    hub.api(
+        "POST",
+        "/api/v1/device/login",
+        &token,
+        Some(json!({"child": "kid", "service": "gdm-password"})),
+    )
+    .await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert!(rec.sent.lock().unwrap().is_empty());
+
+    // The service worker's "Give 30 min" button posts the usual form.
+    let r = hub
+        .post(&format!("/requests/{id}/approve"), "minutes=30")
+        .await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER);
+
+    // Test button; then the push service says the subscription is gone.
+    let r = hub.post_json("/push/test", json!({})).await;
+    assert_eq!(r.body, r#"{"sent":1}"#);
+    rec.sent.lock().unwrap().clear();
+    rec.status.store(410, std::sync::atomic::Ordering::Relaxed);
+    let r = hub.post_json("/push/test", json!({})).await;
+    assert_eq!(r.body, r#"{"sent":0}"#);
+    assert!(db::push_subscriptions(&hub.state.db, None)
+        .await
+        .unwrap()
+        .is_empty());
+
+    // Turning off removes it too.
+    hub.post_json(
+        "/push/subscribe",
+        json!({"endpoint": endpoint, "keys": keys}),
+    )
+    .await;
+    let r = hub
+        .post_json("/push/unsubscribe", json!({"endpoint": endpoint}))
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    assert!(db::push_subscriptions(&hub.state.db, None)
+        .await
+        .unwrap()
+        .is_empty());
+}
+
+#[tokio::test]
+async fn hub_serves_the_app_files() {
+    let hub = Hub::new().await;
+    let sw = hub.get("/sw.js").await;
+    assert_eq!(sw.status, StatusCode::OK);
+    assert!(sw.body.contains("showNotification"));
+    let m: Value = serde_json::from_str(&hub.get("/manifest.webmanifest").await.body).unwrap();
+    assert_eq!(m["display"], "standalone");
+    assert_eq!(hub.get("/static/icon.svg").await.status, StatusCode::OK);
+    // Needs a signed-in parent.
+    assert_ne!(hub.get("/push/key").await.status, StatusCode::OK);
 }

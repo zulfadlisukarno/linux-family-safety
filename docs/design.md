@@ -113,11 +113,10 @@ Let the session start, then `lfs-agent` immediately locks it through logind (`Lo
 
 ## 7. Notifications to parents
 
-- **In the web app:** the dashboard refreshes every 3 seconds while it is open.
-- **Phone / desktop push:** Web Push needs a browser vendor's push service, so it is not purely local. v1 supports both, chosen by the parent:
-  - Web Push through the browser (easy, needs internet),
-  - a self-hosted **ntfy** server on the hub (fully local; ntfy apps exist for Android and iOS, and on Linux desktops).
-- Each notification has a deep link to the approval page with the time buttons.
+- **In the web app:** the dashboard refreshes every few seconds while it is open.
+- **Phone / desktop push (chosen, step 3):** standard Web Push from the hub, through the browser's own push service. It needs internet, but the payload is end-to-end encrypted for each subscription (RFC 8291, aes128gcm) and signed with a VAPID key the hub makes on first start (RFC 8292). TTL is 5 minutes with `Urgency: high`. Subscriptions are stored per parent; `404`/`410` from the push service deletes one.
+- The service worker shows the request with **Give N min** and **Not now** actions that call the hub directly with the parent's session cookie, so the common answer is one tap. Tapping the body opens the dashboard for any other amount. iPhone needs the hub added to the Home Screen (iOS 16.4+), and every platform needs the hub's CA trusted, because service workers require a trusted HTTPS origin.
+- A self-hosted ntfy server was considered for fully local notifications and left out of v1: it needs an extra app on each phone, and iPhone ntfy still relays through Apple's push service.
 
 ## 8. When the hub is unreachable
 
