@@ -78,6 +78,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = lfs_hub::db::open(&db_url).await?;
     let mut state = lfs_hub::AppState::new(db, tls.ca_der.clone());
     state.setup_code_file = Some(args.state_dir.join("setup-code"));
+    match lfs_hub::push::Pusher::load(&state.db, Box::new(lfs_hub::push::Https::new())).await {
+        Ok(p) => state.pusher = Some(std::sync::Arc::new(p)),
+        Err(e) => tracing::error!("phone notifications are off: {e}"),
+    }
     if let Some(code) = lfs_hub::ensure_setup_code(&state).await? {
         tracing::info!(
             "first run: open https://<this machine>:{}/setup and enter setup code {code}",

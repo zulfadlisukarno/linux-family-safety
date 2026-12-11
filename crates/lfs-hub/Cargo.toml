@@ -29,7 +29,15 @@ lfs-net = { version = "0.0.1", path = "../lfs-net" }
 mdns-sd = "0.22"
 nix = { workspace = true, features = ["net", "hostname"] }
 time = "0.3.55"
+# Web push to parents' phones (RFC 8030/8291/8292).
+web-push-native = "0.6"
+base64ct = { version = "1.8", features = ["alloc"] }
+http = "1"
+hyper = "1"
+hyper-util = { version = "0.1", features = ["client-legacy", "http1", "http2", "tokio"] }
+hyper-rustls = { version = "0.27", default-features = false, features = ["http1", "http2", "ring", "webpki-roots", "tls12"] }
+http-body-util = "0.1.5"
 
 [dev-dependencies]
-http-body-util = "0.1.5"
+rand = "0.10.5"
 tower = { version = "0.5.3", features = ["util"] }

@@ -10,6 +10,15 @@
   </ol>
 </div>
 {% endif %}
+<div class="card hint" id="push" hidden>
+  <p><b>Phone notifications</b></p>
+  <p class="muted" data-push-status></p>
+  <p class="buttons">
+    <button class="ok" data-push-on hidden>Turn on</button>
+    <button data-push-test hidden>Send a test</button>
+    <button data-push-off hidden>Turn off</button>
+  </p>
+</div>
 <div id="live" data-live="/live">
 {% include "live.html" %}
 </div>

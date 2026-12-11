@@ -64,6 +64,16 @@ pub struct PendingRequest {
 }
 
 #[derive(Debug, Clone, FromRow)]
+pub struct PushSubscription {
+    pub id: i64,
+    pub parent_id: i64,
+    pub endpoint: String,
+    pub p256dh: String,
+    pub auth: String,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, FromRow)]
 pub struct ActiveGrant {
     pub child_id: i64,
     pub child_name: String,
@@ -482,7 +492,7 @@ pub async fn open_request(
     device_id: i64,
     service: &str,
     asked_minutes: Option<u32>,
-) -> DbResult<i64> {
+) -> DbResult<(i64, bool)> {
     let t = now();
     let existing: Option<i64> = sqlx::query_scalar(
         "SELECT id FROM requests WHERE child_id = ? AND device_id = ? AND status = 'pending'",
@@ -500,7 +510,7 @@ pub async fn open_request(
         .bind(id)
         .execute(db)
         .await?;
-        return Ok(id);
+        return Ok((id, false));
     }
     let r = sqlx::query(
         "INSERT INTO requests (child_id, device_id, service, status, created_at, last_poll, asked_minutes) VALUES (?, ?, ?, 'pending', ?, ?, ?)",
@@ -513,7 +523,7 @@ pub async fn open_request(
     .bind(asked_minutes)
     .execute(db)
     .await?;
-    Ok(r.last_insert_rowid())
+    Ok((r.last_insert_rowid(), true))
 }
 
 pub async fn request(db: &Db, id: i64) -> DbResult<Option<RequestRow>> {
@@ -552,6 +562,77 @@ pub async fn expire_stale(db: &Db) -> DbResult<u64> {
     Ok(r.rows_affected())
 }
 
+/// One waiting request with names, for a notification.
+pub async fn pending_request(db: &Db, id: i64) -> DbResult<Option<PendingRequest>> {
+    sqlx::query_as(
+        "SELECT r.id, r.child_id, c.display_name AS child_name, d.name AS device_name, r.service, r.created_at, r.asked_minutes
+         FROM requests r JOIN children c ON c.id = r.child_id JOIN devices d ON d.id = r.device_id
+         WHERE r.id = ? AND r.status = 'pending'",
+    )
+    .bind(id)
+    .fetch_optional(db)
+    .await
+}
+
+// ---------- push subscriptions ----------
+
+/// Save a browser's subscription for this parent. The same browser
+/// subscribing again (or for another parent) replaces its old entry.
+pub async fn add_push_subscription(
+    db: &Db,
+    parent_id: i64,
+    endpoint: &str,
+    p256dh: &str,
+    auth: &str,
+    label: &str,
+) -> DbResult<()> {
+    sqlx::query(
+        "INSERT INTO push_subscriptions (parent_id, endpoint, p256dh, auth, label, created_at) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(endpoint) DO UPDATE SET parent_id = excluded.parent_id, p256dh = excluded.p256dh, auth = excluded.auth, label = excluded.label",
+    )
+    .bind(parent_id)
+    .bind(endpoint)
+    .bind(p256dh)
+    .bind(auth)
+    .bind(label)
+    .bind(now())
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+pub async fn push_subscriptions(
+    db: &Db,
+    parent_id: Option<i64>,
+) -> DbResult<Vec<PushSubscription>> {
+    sqlx::query_as(
+        "SELECT id, parent_id, endpoint, p256dh, auth, label FROM push_subscriptions
+         WHERE ? IS NULL OR parent_id = ? ORDER BY id",
+    )
+    .bind(parent_id)
+    .bind(parent_id)
+    .fetch_all(db)
+    .await
+}
+
+pub async fn delete_push_subscription(db: &Db, id: i64) -> DbResult<()> {
+    sqlx::query("DELETE FROM push_subscriptions WHERE id = ?")
+        .bind(id)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+/// A parent turns notifications off in this browser.
+pub async fn remove_push_endpoint(db: &Db, parent_id: i64, endpoint: &str) -> DbResult<u64> {
+    let r = sqlx::query("DELETE FROM push_subscriptions WHERE parent_id = ? AND endpoint = ?")
+        .bind(parent_id)
+        .bind(endpoint)
+        .execute(db)
+        .await?;
+    Ok(r.rows_affected())
+}
+
 /// Waiting requests, one per child (the oldest), for the parent's dashboard.
 pub async fn pending(db: &Db) -> DbResult<Vec<PendingRequest>> {
     sqlx::query_as(
@@ -584,7 +665,8 @@ mod tests {
         let (db, _p, c, d) = setup().await;
         let r = open_request(&db, c, d, "more-time", Some(30))
             .await
-            .unwrap();
+            .unwrap()
+            .0;
         let list = pending(&db).await.unwrap();
         assert_eq!(list[0].asked_minutes, Some(30));
         // Asking again changes the amount; a login meanwhile keeps it.
@@ -592,10 +674,13 @@ mod tests {
             open_request(&db, c, d, "more-time", Some(60))
                 .await
                 .unwrap(),
-            r
+            (r, false)
         );
         assert_eq!(
-            open_request(&db, c, d, "gdm-password", None).await.unwrap(),
+            open_request(&db, c, d, "gdm-password", None)
+                .await
+                .unwrap()
+                .0,
             r
         );
         assert_eq!(pending(&db).await.unwrap()[0].asked_minutes, Some(60));
@@ -612,10 +697,11 @@ mod tests {
     #[tokio::test]
     async fn approve_answers_requests_and_extends() {
         let (db, p, c, d) = setup().await;
-        let r = open_request(&db, c, d, "gdm-password", None).await.unwrap();
+        let (r, created) = open_request(&db, c, d, "gdm-password", None).await.unwrap();
+        assert!(created);
         assert_eq!(
             open_request(&db, c, d, "gdm-password", None).await.unwrap(),
-            r,
+            (r, false),
             "reuses waiting request"
         );
         assert_eq!(pending(&db).await.unwrap().len(), 1);
@@ -631,7 +717,7 @@ mod tests {
     #[tokio::test]
     async fn deny_and_end_now() {
         let (db, p, c, d) = setup().await;
-        let r = open_request(&db, c, d, "login", None).await.unwrap();
+        let r = open_request(&db, c, d, "login", None).await.unwrap().0;
         assert_eq!(deny(&db, c, p).await.unwrap(), 1);
         assert_eq!(request(&db, r).await.unwrap().unwrap().status, "denied");
         approve(&db, c, 15, p).await.unwrap();
@@ -642,7 +728,7 @@ mod tests {
     #[tokio::test]
     async fn stale_requests_expire() {
         let (db, _p, c, d) = setup().await;
-        let r = open_request(&db, c, d, "login", None).await.unwrap();
+        let r = open_request(&db, c, d, "login", None).await.unwrap().0;
         sqlx::query("UPDATE requests SET last_poll = last_poll - 100")
             .execute(&db)
             .await
