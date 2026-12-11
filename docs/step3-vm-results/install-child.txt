@@ -1,0 +1,39 @@
+$ sudo ./spike/install.sh --child kid   # first run
+==> Installing files from /home/parent/lfs-main/target/release
+==> Setting up the child account
+==> Adding the module to login services
+    gdm-password: done
+    gdm-fingerprint: done
+    gdm-smartcard: done
+    gdm-autologin: done
+    login: done
+    su: done
+==> Closing other ways in
+    SSH: children are refused
+    Guest sessions: Ubuntu's login screen has none
+(no more output; exit status 141, see finding 1)
+
+$ sudo ./spike/install.sh --child kid   # third run (the second run, made to see the exit status, printed the same)
+==> Installing files from /home/parent/lfs-main/target/release
+==> Setting up the child account
+==> Adding the module to login services
+    gdm-password: done
+    gdm-fingerprint: done
+    gdm-smartcard: done
+    gdm-autologin: done
+    login: done
+    su: done
+==> Closing other ways in
+    SSH: children are refused
+    Guest sessions: Ubuntu's login screen has none
+    Boot menu: password set, recovery mode removed
+==> Starting the agent
+
+Done. 'kid' now needs a parent's approval to log in.
+
+Boot menu password (user 'parent'): [boot password removed]
+Only needed to change how the computer starts. Once paired, the hub keeps it
+under Computers > Boot password.
+
+This computer is already paired with a hub.
+exit=0

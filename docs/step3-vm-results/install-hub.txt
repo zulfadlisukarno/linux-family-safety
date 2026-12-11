@@ -1,0 +1,8 @@
+/home/parent/lfs-hub.service
+==> Installing ELF 64-bit LSB pie executable, x86-64
+
+Hub is running.
+
+1. On each parent's phone or computer, open  http://192.168.122.59:8080/  and install the hub certificate.
+2. Then open  https://192.168.122.59:8443/
+   The hub's fingerprint is 82F7 3A2E 7492.
