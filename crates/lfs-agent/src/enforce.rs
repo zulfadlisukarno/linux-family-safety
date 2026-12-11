@@ -72,20 +72,16 @@ fn text_left(secs: u64) -> String {
 /// instead of queuing behind it (GNOME keeps critical notifications up).
 static NOTIFICATION_IDS: Mutex<Option<HashMap<String, u32>>> = Mutex::new(None);
 
-/// Show a notification in the child's desktop session.
-pub fn warn(user: &str, secs_left: u64) {
+/// Show a notification in the child's desktop session. With `replace`, it
+/// takes the place of the last one we showed this child.
+fn notify(user: &str, critical: bool, title: &str, body: &str) {
     if sessions(user).is_empty() {
         return; // not logged in here
     }
-    eprintln!("warning {user}: {secs_left}s left");
     let Ok(Some(u)) = nix::unistd::User::from_name(user) else {
         return;
     };
     let bus = format!("unix:path=/run/user/{}/bus", u.uid);
-    let body = format!(
-        "{} of computer time left. Save your work.",
-        text_left(secs_left)
-    );
     let mut ids = NOTIFICATION_IDS.lock().unwrap_or_else(|p| p.into_inner());
     let ids = ids.get_or_insert_with(HashMap::new);
     let mut cmd = Command::new("runuser");
@@ -93,18 +89,28 @@ pub fn warn(user: &str, secs_left: u64) {
         .arg(format!("DBUS_SESSION_BUS_ADDRESS={bus}"))
         .args([
             "notify-send",
-            "--urgency=critical",
+            if critical {
+                "--urgency=critical"
+            } else {
+                "--urgency=normal"
+            },
             "--app-name=Family Safety",
             "--print-id",
         ]);
     if let Some(id) = ids.get(user) {
         cmd.arg(format!("--replace-id={id}"));
     }
-    cmd.args(["Time is almost up", &body]);
+    cmd.args([title, body]);
     match cmd.output() {
         Ok(o) if o.status.success() => {
-            if let Ok(id) = String::from_utf8_lossy(&o.stdout).trim().parse() {
-                ids.insert(user.to_owned(), id);
+            // Critical notifications stay up, so remember them to replace later.
+            match String::from_utf8_lossy(&o.stdout).trim().parse() {
+                Ok(id) if critical => {
+                    ids.insert(user.to_owned(), id);
+                }
+                _ => {
+                    ids.remove(user);
+                }
             }
         }
         Ok(o) => eprintln!(
@@ -113,6 +119,42 @@ pub fn warn(user: &str, secs_left: u64) {
         ),
         Err(e) => eprintln!("{cmd:?} failed: {e}"),
     }
+}
+
+/// "Time is almost up".
+pub fn warn(user: &str, secs_left: u64) {
+    eprintln!("warning {user}: {secs_left}s left");
+    notify(
+        user,
+        true,
+        "Time is almost up",
+        &format!(
+            "{} of computer time left. Save your work.",
+            text_left(secs_left)
+        ),
+    );
+}
+
+/// Time was added after a warning: replace the warning, which would
+/// otherwise stay on screen.
+pub fn more_time(user: &str, secs_left: u64) {
+    notify(
+        user,
+        false,
+        "More time",
+        &format!("You have {} of computer time left.", text_left(secs_left)),
+    );
+}
+
+/// A parent ended the time early.
+pub fn ended(user: &str) {
+    eprintln!("a parent ended {user}'s time");
+    notify(
+        user,
+        true,
+        "A parent ended your computer time",
+        "The screen locks now. Save your work: you will be logged out in a minute.",
+    );
 }
 
 /// Lock every session of the user. Unlocking goes through PAM again,

@@ -20,7 +20,7 @@ chmod +x install.sh lfs-hub
 sudo ./install.sh
 ```
 
-**From source:**
+**From source** (Rust 1.93 or newer; Ubuntu 26.04's `cargo` package is enough):
 
 ```bash
 cargo build --release -p lfs-hub
@@ -56,10 +56,11 @@ The computer is paired once the hub lists it. A code works once; 5 wrong tries c
 ## On the child's computer
 
 - After signing in, the child sees the time left in the top bar (for example `45m`). Its menu has **Ask for more time** with 15 minutes, 30 minutes and 1 hour. The request shows up on the hub's Home page, and the child gets a notification with the answer. One request at a time; after **Not now** the child can ask again after a minute. On desktops without a top-bar icon area (plain GNOME without the AppIndicator extension), `lfs-helper status` and `lfs-helper ask 30` do the same in a terminal.
-- If a parent says **Not now** at the login screen, or nobody answers, the child can press Enter to ask again (up to 3 times per sign-in).
+- If a parent says **Not now** at the login screen, or nobody answers, the child can press Enter to ask again (up to 3 times per sign-in). After that the screen says *"Ask again later. Press Escape to go back"*.
+- When a parent presses **End now**, the child gets a notification saying so before the screen locks.
 - Approved time survives a restart of the computer, and keeps running while it is off.
 
-If the hub can't be reached when a child logs in, the computer says so and a parent can still approve on that computer with `sudo lfs-agent approve <child> <minutes>`.
+If the hub can't be reached when a child logs in, the computer says so and a parent can still approve on that computer with `sudo lfs-agent approve <child> <minutes>`. When the hub is back, the computer tells it about that time within 10 seconds, so it shows under **Time left** and **End now** works for it.
 
 On a phone, use the browser's *Add to Home screen* to open the hub like an app.
 
@@ -78,7 +79,7 @@ Run the installer again with a newer build to upgrade; your data stays. `sudo ./
 
 ## Security notes
 
-- Passphrases are stored with Argon2id. Session cookies are `HttpOnly` and `SameSite=Strict`. After 5 wrong passphrases a user name is locked for 5 minutes.
+- Passphrases are stored with Argon2id. Session cookies are `Secure`, `HttpOnly` and `SameSite=Strict`, so they never travel over the plain-HTTP certificate page. After 5 wrong passphrases a user name is locked for 5 minutes.
 - Forms only work from the hub's own pages (same-origin check), and pages send a strict Content Security Policy.
 - All traffic uses HTTPS with the hub's own certificate authority. Its private key never leaves the hub (`ca.key`, readable only by the service). The site certificate is renewed automatically.
 - Pairing uses SPAKE2 with the 6-digit code, so someone on the network who sees the exchange learns nothing they can guess offline, and a fake hub can't pass the check without the code. The code also confirms the hub's certificate, so the computer then trusts only that certificate.
@@ -98,5 +99,6 @@ Used by `lfs-agent` over HTTPS. Pairing calls need no key; every other call send
 | `GET /api/v1/device/requests/{id}?wait=20` | Wait up to `wait` seconds (max 30) for the parent. Answers `pending`, `granted`, `denied`, `cancelled` or `expired`. |
 | `POST /api/v1/device/requests/{id}/cancel` | The child gave up waiting. |
 | `GET /api/v1/device/grants` | Time left for every child, for enforcement. |
+| `POST /api/v1/device/local-grant` `{"child":"aisyah","remaining_secs":900}` | Time a parent approved on the computer while the hub was out of reach. The hub keeps whichever end is later. |
 
 A request that nobody has polled for 45 seconds expires and leaves the dashboard.

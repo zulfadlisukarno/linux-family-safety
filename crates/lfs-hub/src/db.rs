@@ -412,6 +412,38 @@ pub async fn approve(db: &Db, child_id: i64, minutes: u32, parent_id: i64) -> Db
     Ok(until - t)
 }
 
+/// A computer reports time a parent approved on it while the hub was out of
+/// reach. Keeps whichever end is later, so it never shortens hub time.
+/// Answers the child's waiting requests too. Returns seconds left.
+pub async fn report_local_grant(db: &Db, child_id: i64, remaining_secs: i64) -> DbResult<i64> {
+    let t = now();
+    let until = t + remaining_secs;
+    let mut tx = db.begin().await?;
+    sqlx::query(
+        "INSERT INTO grants (child_id, until, updated_by, updated_at) VALUES (?, ?, NULL, ?)
+         ON CONFLICT(child_id) DO UPDATE SET until = excluded.until, updated_by = NULL, updated_at = excluded.updated_at
+         WHERE excluded.until > grants.until",
+    )
+    .bind(child_id)
+    .bind(until)
+    .bind(t)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE requests SET status = 'approved', decided_at = ? WHERE child_id = ? AND status = 'pending'",
+    )
+    .bind(t)
+    .bind(child_id)
+    .execute(&mut *tx)
+    .await?;
+    let until: i64 = sqlx::query_scalar("SELECT until FROM grants WHERE child_id = ?")
+        .bind(child_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(until - t)
+}
+
 /// Say no to every waiting request of a child. Returns how many were answered.
 pub async fn deny(db: &Db, child_id: i64, parent_id: i64) -> DbResult<u64> {
     let r = sqlx::query(
@@ -534,6 +566,18 @@ pub async fn pending(db: &Db) -> DbResult<Vec<PendingRequest>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn local_grant_never_shortens_hub_time() {
+        let (db, p, c, _d) = setup().await;
+        assert!((599..=600).contains(&report_local_grant(&db, c, 600).await.unwrap()));
+        approve(&db, c, 30, p).await.unwrap(); // now 40 min
+        let left = report_local_grant(&db, c, 300).await.unwrap();
+        assert!(
+            (2399..=2400).contains(&left),
+            "kept the longer hub time: {left}"
+        );
+    }
 
     #[tokio::test]
     async fn more_time_request_keeps_the_amount() {

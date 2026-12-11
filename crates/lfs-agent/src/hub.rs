@@ -114,6 +114,7 @@ impl HubLink {
 pub fn sync_loop(agent: Arc<Agent>, link: Arc<HubLink>) {
     loop {
         if let Some(client) = link.client() {
+            report_local_grants(&agent, &client);
             let r: io::Result<Vec<GrantEntry>> = client.call::<(), _>(
                 "GET",
                 "/api/v1/device/grants",
@@ -141,6 +142,43 @@ pub fn sync_loop(agent: Arc<Agent>, link: Arc<HubLink>) {
             }
         }
         thread::sleep(SYNC_EVERY);
+    }
+}
+
+#[derive(Serialize)]
+struct LocalGrantBody<'a> {
+    child: &'a str,
+    remaining_secs: u64,
+}
+
+/// Tell the hub about time a parent approved on this computer (while the hub
+/// was out of reach), so parents see it there and can end it. From then on
+/// the hub's time is the one that counts.
+fn report_local_grants(agent: &Agent, client: &HubClient) {
+    let local = agent.lock().local_grants(Instant::now());
+    for (user, left) in local {
+        let r: io::Result<HubReply> = client.call(
+            "POST",
+            "/api/v1/device/local-grant",
+            Some(&LocalGrantBody {
+                child: &user,
+                remaining_secs: left.as_secs().max(1),
+            }),
+            Duration::from_secs(10),
+        );
+        match r {
+            Ok(HubReply::Granted { remaining_secs }) => {
+                eprintln!("told the hub about {user}'s time approved here");
+                agent.lock().set_hub_grant(
+                    &user,
+                    Duration::from_secs(remaining_secs.max(1) as u64),
+                    Instant::now(),
+                );
+            }
+            Ok(HubReply::UnknownChild) => {} // stays local; the hub doesn't know this child
+            Ok(other) => eprintln!("reporting {user}'s time: unexpected answer {other:?}"),
+            Err(_) => return, // try again at the next sync
+        }
     }
 }
 

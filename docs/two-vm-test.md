@@ -11,7 +11,7 @@ Same host and tools as the spike: libvirt/KVM on the host, `virsh screenshot` to
 ### Hub VM `lfs-hub`
 
 1. Ubuntu 26.04 server cloud image (`resolute-server-cloudimg-amd64.img`), imported like the spike VM with `virt-install --import --cloud-init`. 1 GB RAM, 1 vCPU and a 10 GB disk are plenty. No desktop.
-2. Build the hub in the child VM, which already has Rust (step "Child VM" below), and copy it over:
+2. Build the hub in the child VM, which already has Rust (step "Child VM" below; Ubuntu's Rust 1.93 is enough since the fixes after the first run), and copy it over:
    ```bash
    # in lfs-spike, in the repo
    cargo build --release -p lfs-hub
@@ -19,7 +19,7 @@ Same host and tools as the spike: libvirt/KVM on the host, `virsh screenshot` to
    ```
    (Or download `lfs-hub-x86_64` from the latest CI run on `main`.)
 3. In the hub VM: `chmod +x install.sh lfs-hub && sudo ./install.sh`. Save the printed **setup code** and **fingerprint**.
-4. Create the parent account and the child. From the host, with a browser or with `curl`. Every form POST needs `-H "Origin: https://<hub-ip>:8443"`, and `--cacert ca.crt` once you've fetched `http://<hub-ip>:8080/ca.crt`:
+4. Create the parent account and the child. From the host, with a browser or with `curl`. Every form POST needs `-H "Origin: https://<hub-ip>:8443"`, and `--cacert ca.pem` once you've fetched `http://<hub-ip>:8080/ca.pem` (`/ca.crt` is the same certificate in DER, for phones):
    - `GET /setup`, then `POST /setup` with `code`, `display_name=Zul`, `username=zul`, `passphrase`, `passphrase2`. Keep the session cookie (`-c/-b cookies.txt`).
    - `POST /children` with `display_name=Kid&username=kid`.
 

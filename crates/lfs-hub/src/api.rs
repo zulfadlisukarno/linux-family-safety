@@ -9,6 +9,8 @@
 //! - `GET /api/v1/device/requests/{id}?wait=20` → waits up to `wait` seconds for an answer
 //! - `POST /api/v1/device/requests/{id}/cancel` → the child gave up waiting
 //! - `GET /api/v1/device/grants` → time left for every child, for enforcement
+//! - `POST /api/v1/device/local-grant` `{"child": "kid", "remaining_secs": 900}` → time a
+//!   parent approved on the computer while the hub was out of reach; the hub keeps the later end
 
 use crate::{db, AppState};
 use axum::extract::{FromRequestParts, Path, Query, State};
@@ -26,6 +28,7 @@ pub fn routes() -> Router<AppState> {
         .route("/requests/{id}", get(wait_request))
         .route("/requests/{id}/cancel", post(cancel_request))
         .route("/grants", get(grants))
+        .route("/local-grant", post(local_grant))
 }
 
 /// The computer making the call.
@@ -229,6 +232,48 @@ async fn cancel_request(
         }
         _ => Err(api_error(StatusCode::NOT_FOUND, "no such request")),
     }
+}
+
+#[derive(Deserialize)]
+pub struct LocalGrantBody {
+    pub child: String,
+    pub remaining_secs: i64,
+}
+
+async fn local_grant(
+    State(st): State<AppState>,
+    CurrentDevice(dev): CurrentDevice,
+    Json(body): Json<LocalGrantBody>,
+) -> Result<Json<LoginReply>, Response> {
+    if !lfs_proto::is_valid_username(&body.child) {
+        return Err(api_error(
+            StatusCode::BAD_REQUEST,
+            "invalid child user name",
+        ));
+    }
+    let max = i64::from(lfs_proto::MAX_GRANT_MIN) * 60;
+    if !(1..=max).contains(&body.remaining_secs) {
+        return Err(api_error(StatusCode::BAD_REQUEST, "invalid remaining_secs"));
+    }
+    let Some(child) = db::child_by_username(&st.db, &body.child)
+        .await
+        .map_err(internal)?
+    else {
+        return Ok(Json(LoginReply::UnknownChild));
+    };
+    let left = db::report_local_grant(&st.db, child.id, body.remaining_secs)
+        .await
+        .map_err(internal)?;
+    tracing::info!(
+        "{} reports {} min approved on the computer for {}",
+        dev.name,
+        body.remaining_secs / 60,
+        child.username
+    );
+    st.notify();
+    Ok(Json(LoginReply::Granted {
+        remaining_secs: left,
+    }))
 }
 
 async fn grants(

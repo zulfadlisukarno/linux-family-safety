@@ -1,5 +1,6 @@
 [workspace]
-resolver = "2"
+# Version 3 picks dependency versions that work with rust-version below.
+resolver = "3"
 members = ["crates/lfs-proto", "crates/pam-lfs", "crates/lfs-agent", "crates/lfs-hub", "crates/lfs-net", "crates/lfs-helper"]
 
 [workspace.package]
@@ -7,6 +8,8 @@ version = "0.0.1"
 edition = "2021"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/zulfadlisukarno/linux-family-safety"
+# Ubuntu 26.04 LTS ships Rust 1.93: keep building with it. CI checks this.
+rust-version = "1.93"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }

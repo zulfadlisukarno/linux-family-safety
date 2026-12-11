@@ -41,6 +41,8 @@ struct Grant {
     warned: usize,
     /// Came from the hub, so the hub can change or end it.
     from_hub: bool,
+    /// A parent ended it before it ran out (End now).
+    ended_early: bool,
 }
 
 /// A grant as saved on disk, with its end as wall-clock time, so it survives
@@ -69,9 +71,25 @@ pub fn saved_differs(a: &[SavedGrant], b: &[SavedGrant]) -> bool {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
-    Warn { user: String, secs_left: u64 },
-    Lock { user: String },
-    Terminate { user: String },
+    /// A parent ended the time early: say so before locking.
+    Ended {
+        user: String,
+    },
+    Warn {
+        user: String,
+        secs_left: u64,
+    },
+    /// Time was added after a warning: replace the warning.
+    MoreTime {
+        user: String,
+        secs_left: u64,
+    },
+    Lock {
+        user: String,
+    },
+    Terminate {
+        user: String,
+    },
 }
 
 #[derive(Debug)]
@@ -84,6 +102,8 @@ pub struct State {
     /// When a grant ran out; cleared once the session is ended or time is added.
     expired: HashMap<String, Instant>,
     asks: HashMap<String, Ask>,
+    /// Children whose "time is almost up" warning may still be on screen.
+    warned_users: std::collections::HashSet<String>,
 }
 
 impl State {
@@ -95,6 +115,7 @@ impl State {
             denials: HashMap::new(),
             expired: HashMap::new(),
             asks: HashMap::new(),
+            warned_users: Default::default(),
         }
     }
 
@@ -197,13 +218,16 @@ impl State {
         let left = until - now;
         // Re-arm the warnings that are still ahead of us.
         let warned = WARN_AT.iter().filter(|w| left <= **w).count();
-        let from_hub = self.grants.get(user).is_some_and(|g| g.from_hub);
+        // Time approved here is local until the hub has been told about it
+        // (see `local_grants`), even if it adds to hub time.
+        let from_hub = false;
         self.grants.insert(
             user.to_owned(),
             Grant {
                 until,
                 warned,
                 from_hub,
+                ended_early: false,
             },
         );
         self.pending.remove(user);
@@ -227,6 +251,7 @@ impl State {
                 g.until = until;
                 g.warned = WARN_AT.iter().filter(|w| left <= **w).count();
                 g.from_hub = true;
+                g.ended_early = false;
             }
             None => {
                 let warned = WARN_AT.iter().filter(|w| left <= **w).count();
@@ -236,12 +261,25 @@ impl State {
                         until,
                         warned,
                         from_hub: true,
+                        ended_early: false,
                     },
                 );
             }
         }
         self.pending.remove(user);
         self.expired.remove(user);
+    }
+
+    /// Time approved on this computer (not by the hub), to report to the hub.
+    pub fn local_grants(&self, now: Instant) -> Vec<(String, Duration)> {
+        let mut v: Vec<_> = self
+            .grants
+            .iter()
+            .filter(|(_, g)| !g.from_hub && g.until > now)
+            .map(|(u, g)| (u.clone(), g.until - now))
+            .collect();
+        v.sort();
+        v
     }
 
     /// The hub approved a request: set the time it reports.
@@ -259,6 +297,7 @@ impl State {
         for (user, g) in self.grants.iter_mut() {
             if g.from_hub && !hub.contains_key(user) && g.until > now {
                 g.until = now;
+                g.ended_early = true;
             }
         }
     }
@@ -268,6 +307,7 @@ impl State {
         match self.grants.get_mut(user) {
             Some(g) => {
                 g.until = now;
+                g.ended_early = true;
                 Ok(())
             }
             None => Err(format!("{user} has no time running")),
@@ -291,23 +331,38 @@ impl State {
         for (user, g) in &mut self.grants {
             let left = g.until.saturating_duration_since(now);
             if left.is_zero() {
-                ran_out.push(user.clone());
+                ran_out.push((user.clone(), g.ended_early));
                 continue;
             }
+            // Time was added since the last warning (all warnings re-armed).
+            let more_time = g.warned == 0 && self.warned_users.remove(user);
+            let mut warned_now = false;
             while g.warned < WARN_AT.len() && left <= WARN_AT[g.warned] {
                 g.warned += 1;
                 // Only send the most urgent warning if several fall due at once.
                 if g.warned == WARN_AT.len() || left > WARN_AT[g.warned] {
+                    self.warned_users.insert(user.clone());
+                    warned_now = true;
                     actions.push(Action::Warn {
                         user: user.clone(),
                         secs_left: left.as_secs().max(1),
                     });
                 }
             }
+            // A new warning replaces the old one by itself.
+            if more_time && !warned_now {
+                actions.push(Action::MoreTime {
+                    user: user.clone(),
+                    secs_left: left.as_secs(),
+                });
+            }
         }
-        for user in ran_out {
+        for (user, ended_early) in ran_out {
             self.grants.remove(&user);
             self.expired.insert(user.clone(), now);
+            if ended_early {
+                actions.push(Action::Ended { user: user.clone() });
+            }
             actions.push(Action::Lock { user });
         }
         let grace = self.grace;
@@ -319,6 +374,7 @@ impl State {
             .collect();
         for user in done {
             self.expired.remove(&user);
+            self.warned_users.remove(&user);
             actions.push(Action::Terminate { user });
         }
         actions.sort_by_key(|a| format!("{a:?}"));
@@ -356,6 +412,7 @@ impl State {
                     until: now + left,
                     warned: WARN_AT.iter().filter(|w| left <= **w).count(),
                     from_hub: g.from_hub,
+                    ended_early: false,
                 },
             );
         }
@@ -543,7 +600,13 @@ mod tests {
         s.approve("kid", 30, t0).unwrap();
         s.revoke("kid", t0 + MIN).unwrap();
         assert_eq!(s.remaining("kid", t0 + MIN), None);
-        assert_eq!(s.tick(t0 + MIN), vec![Action::Lock { user: "kid".into() }]);
+        assert_eq!(
+            s.tick(t0 + MIN),
+            vec![
+                Action::Ended { user: "kid".into() },
+                Action::Lock { user: "kid".into() }
+            ]
+        );
         assert_eq!(
             s.tick(t0 + 2 * MIN),
             vec![Action::Terminate { user: "kid".into() }]
@@ -575,7 +638,10 @@ mod tests {
         s.sync_hub(&hub, t0 + 2 * MIN);
         assert_eq!(
             s.tick(t0 + 2 * MIN),
-            vec![Action::Lock { user: "kid".into() }]
+            vec![
+                Action::Ended { user: "kid".into() },
+                Action::Lock { user: "kid".into() }
+            ]
         );
         assert_eq!(
             s.remaining("local", t0 + 2 * MIN),
@@ -665,6 +731,21 @@ mod tests {
     }
 
     #[test]
+    fn local_time_becomes_hub_time_once_reported() {
+        let t0 = Instant::now();
+        let mut s = st();
+        s.approve("kid", 15, t0).unwrap();
+        s.set_hub_grant("ali", 5 * MIN, t0);
+        assert_eq!(s.local_grants(t0), vec![("kid".to_owned(), 15 * MIN)]);
+        // The hub took it (and may know of more time).
+        s.set_hub_grant("kid", 20 * MIN, t0);
+        assert!(s.local_grants(t0).is_empty());
+        // Now End now on the hub ends it.
+        s.sync_hub(&HashMap::new(), t0 + MIN);
+        assert_eq!(s.remaining("kid", t0 + MIN), None);
+    }
+
+    #[test]
     fn asking_for_more_time() {
         let t0 = Instant::now();
         let mut s = st();
@@ -697,6 +778,48 @@ mod tests {
         s.hub_approved("kid", 20 * MIN, t0 + 17 * MIN);
         assert_eq!(s.ask_status("kid", t0 + 17 * MIN), AskStatus::Approved);
         assert_eq!(s.remaining("kid", t0 + 17 * MIN), Some(20 * MIN));
+    }
+
+    #[test]
+    fn more_time_replaces_the_warning() {
+        let t0 = Instant::now();
+        let mut s = st();
+        s.approve("kid", 2, t0).unwrap();
+        assert!(matches!(s.tick(t0 + MIN)[..], [Action::Warn { .. }]));
+        s.approve("kid", 15, t0 + MIN).unwrap();
+        assert_eq!(
+            s.tick(t0 + MIN),
+            vec![Action::MoreTime {
+                user: "kid".into(),
+                secs_left: 16 * 60
+            }]
+        );
+        assert!(s.tick(t0 + 2 * MIN).is_empty(), "only once");
+        // Also after the lock, when time comes back.
+        let mut s = st();
+        s.approve("kid", 2, t0).unwrap();
+        assert!(!s.tick(t0 + MIN).is_empty(), "1 min warning");
+        s.tick(t0 + 2 * MIN); // lock
+        s.set_hub_grant("kid", 15 * MIN, t0 + 2 * MIN);
+        assert!(matches!(
+            s.tick(t0 + 2 * MIN)[..],
+            [Action::MoreTime { .. }]
+        ));
+    }
+
+    #[test]
+    fn hub_end_now_says_why() {
+        let t0 = Instant::now();
+        let mut s = st();
+        s.set_hub_grant("kid", 30 * MIN, t0);
+        s.sync_hub(&HashMap::new(), t0 + MIN);
+        assert_eq!(
+            s.tick(t0 + MIN),
+            vec![
+                Action::Ended { user: "kid".into() },
+                Action::Lock { user: "kid".into() }
+            ]
+        );
     }
 
     #[test]
