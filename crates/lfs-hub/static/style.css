@@ -19,6 +19,7 @@ h1 { font-size: 1.5rem; } h2 { font-size: 1.15rem; margin-top: 1.75rem; }
 .buttons { display: flex; flex-wrap: wrap; gap: .4rem; margin: .4rem 0; align-items: center; }
 button { font: inherit; padding: .55rem .9rem; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
 button.ok { background: var(--ok); border-color: var(--ok); color: #fff; }
+button.asked { font-weight: 700; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 35%, transparent); }
 button.no { background: var(--no); border-color: var(--no); color: #fff; }
 button.small { padding: .3rem .6rem; font-size: .9rem; }
 button.link { border: 0; padding: 0; text-decoration: underline; background: none; }

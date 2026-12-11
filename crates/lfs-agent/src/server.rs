@@ -1,10 +1,10 @@
 //! Unix socket server, timer thread and the shared agent state.
 
 use crate::hub::{self, HubLink, HubReply};
-use crate::state::{Action, State};
+use crate::state::{saved_differs, Action, SavedGrant, State};
 use crate::{enforce, web, Options};
 use lfs_net::client::HubClient;
-use lfs_proto::{read_line, write_line, Reply, Request};
+use lfs_proto::{read_line, write_line, Reply, Request, UserReply, UserRequest};
 use std::fs;
 use std::io::{self, BufReader};
 use std::os::unix::fs::PermissionsExt;
@@ -13,7 +13,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 pub struct Agent {
     state: Mutex<State>,
@@ -62,7 +62,7 @@ impl Agent {
     }
 
     pub fn deny(&self, user: &str) -> Reply {
-        let r = self.lock().deny(user);
+        let r = self.lock().deny(user, Instant::now());
         self.changed.notify_all();
         match r {
             Ok(()) => {
@@ -130,6 +130,7 @@ impl Agent {
                         out,
                         &Reply::Denied {
                             message: "Ask a parent to add you in Family Safety first.".into(),
+                            can_ask_again: false,
                         },
                     );
                 }
@@ -139,6 +140,7 @@ impl Agent {
                         out,
                         &Reply::Denied {
                             message: "A parent said not now.".into(),
+                            can_ask_again: true,
                         },
                     );
                 }
@@ -180,6 +182,7 @@ impl Agent {
                 if st.denial_count(user) != denials {
                     break Reply::Denied {
                         message: "A parent said not now.".into(),
+                        can_ask_again: true,
                     };
                 }
                 if now >= deadline {
@@ -229,6 +232,58 @@ impl Agent {
     }
 }
 
+impl Agent {
+    /// Answer the helper on a child's desktop. It may only ask about the
+    /// user it runs as, which the kernel tells us.
+    fn handle_user(self: &Arc<Self>, stream: UnixStream) -> io::Result<()> {
+        use nix::sys::socket::{getsockopt, sockopt::PeerCredentials};
+        stream.set_read_timeout(Some(Duration::from_secs(5)))?;
+        let mut out = stream.try_clone()?;
+        let cred = getsockopt(&stream, PeerCredentials).map_err(io::Error::from)?;
+        let user = nix::unistd::User::from_uid(nix::unistd::Uid::from_raw(cred.uid()))
+            .ok()
+            .flatten()
+            .map(|u| u.name)
+            .filter(|n| lfs_proto::is_valid_username(n));
+        let Some(req) = read_line::<_, UserRequest>(&mut BufReader::new(stream))? else {
+            return Ok(());
+        };
+        let managed = user
+            .as_deref()
+            .is_some_and(|u| lfs_proto::is_member(u, &self.group).unwrap_or(false));
+        let (true, Some(user)) = (managed, user) else {
+            return write_line(&mut out, &UserReply::Unmanaged);
+        };
+        if let UserRequest::AskMore { minutes } = req {
+            if let Err(message) = self.ask_more(&user, minutes) {
+                return write_line(&mut out, &UserReply::Error { message });
+            }
+        }
+        let now = Instant::now();
+        let st = self.lock();
+        let reply = UserReply::Time {
+            remaining_secs: st.remaining(&user, now).map(|d| d.as_secs()),
+            ask: st.ask_status(&user, now),
+        };
+        drop(st);
+        write_line(&mut out, &reply)
+    }
+
+    fn ask_more(self: &Arc<Self>, user: &str, minutes: u32) -> Result<(), String> {
+        self.lock().ask_more(user, minutes, Instant::now())?;
+        let Some((link, client)) = self.hub.as_ref().and_then(|l| l.client().map(|c| (l, c)))
+        else {
+            eprintln!("{user} asks for {minutes} more minutes (approve on this computer)");
+            return Ok(());
+        };
+        if let Err(e) = hub::ask_more(Arc::clone(self), link, client, user.to_owned(), minutes) {
+            eprintln!("asking the hub for {user}: {e}");
+            // Leave the request open here, so a parent can still approve on this computer.
+        }
+        Ok(())
+    }
+}
+
 /// Has the PAM side closed its end of the connection?
 fn peer_gone(s: &UnixStream) -> bool {
     use nix::sys::socket::{recv, MsgFlags};
@@ -245,7 +300,7 @@ fn peer_gone(s: &UnixStream) -> bool {
     }
 }
 
-fn bind_socket(path: &str) -> io::Result<UnixListener> {
+fn bind_socket(path: &str, mode: u32) -> io::Result<UnixListener> {
     let p = Path::new(path);
     if let Some(dir) = p.parent() {
         fs::create_dir_all(dir)?;
@@ -262,11 +317,48 @@ fn bind_socket(path: &str) -> io::Result<UnixListener> {
         fs::remove_file(p)?;
     }
     let l = UnixListener::bind(p)?;
-    // Only root may talk to the agent: the PAM module runs as root, and
-    // approving from the command line needs sudo.
-    fs::set_permissions(p, fs::Permissions::from_mode(0o600))?;
+    fs::set_permissions(p, fs::Permissions::from_mode(mode))?;
     Ok(l)
 }
+
+/// Load the grants saved by an earlier run.
+fn load_grants(path: &Path) -> Vec<SavedGrant> {
+    match fs::read(path) {
+        Ok(b) => serde_json::from_slice(&b).unwrap_or_else(|e| {
+            eprintln!("ignoring {}: {e}", path.display());
+            Vec::new()
+        }),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => {
+            eprintln!("cannot read {}: {e}", path.display());
+            Vec::new()
+        }
+    }
+}
+
+/// Save the grants atomically, readable by root only.
+fn save_grants(path: &Path, grants: &[SavedGrant]) -> io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("tmp");
+    let mut f = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&tmp)?;
+    f.write_all(&serde_json::to_vec_pretty(grants).map_err(io::Error::other)?)?;
+    f.sync_all()?;
+    fs::rename(&tmp, path)
+}
+
+/// Wait this long after starting before locking children who are logged in
+/// without time, so the first sync with the hub can bring their time back.
+const SWEEP_AFTER: Duration = Duration::from_secs(20);
+const SWEEP_EVERY: Duration = Duration::from_secs(15);
 
 pub fn run(opts: Options) -> io::Result<()> {
     let link = Arc::new(HubLink::new(opts.config.clone().into()));
@@ -276,11 +368,46 @@ pub fn run(opts: Options) -> io::Result<()> {
         opts.grace,
         Some(link.clone()),
     ));
+    let grants_file = Path::new(&opts.grants_file).to_owned();
+    let saved = load_grants(&grants_file);
+    agent
+        .lock()
+        .restore(&saved, Instant::now(), SystemTime::now());
+    if !saved.is_empty() {
+        let (_, g) = agent.lock().status(Instant::now());
+        eprintln!(
+            "restored time for {} of {} saved grant(s)",
+            g.len(),
+            saved.len()
+        );
+    }
     {
         let (a, l) = (agent.clone(), link);
         thread::spawn(move || hub::sync_loop(a, l));
     }
-    let listener = bind_socket(&opts.socket)?;
+    // Only root may use the main socket: the PAM module runs as root, and
+    // approving from the command line needs sudo.
+    let listener = bind_socket(&opts.socket, 0o600)?;
+    // Anyone may use the user socket; it only answers about the caller.
+    let user_listener = bind_socket(&opts.user_socket, 0o666)?;
+    {
+        let a = agent.clone();
+        thread::spawn(move || {
+            for conn in user_listener.incoming() {
+                match conn {
+                    Ok(s) => {
+                        let a = a.clone();
+                        thread::spawn(move || {
+                            if let Err(e) = a.handle_user(s) {
+                                eprintln!("user connection error: {e}");
+                            }
+                        });
+                    }
+                    Err(e) => eprintln!("accept failed: {e}"),
+                }
+            }
+        });
+    }
     eprintln!(
         "lfs-agent listening on {} (children: group {})",
         opts.socket, opts.group
@@ -305,8 +432,19 @@ pub fn run(opts: Options) -> io::Result<()> {
     }
 
     let a = agent.clone();
+    let mut last_saved = saved;
     thread::spawn(move || loop {
-        let actions = a.lock().tick(Instant::now());
+        let now = Instant::now();
+        let mut st = a.lock();
+        let actions = st.tick(now);
+        let to_save = st.saved(now, SystemTime::now());
+        drop(st);
+        if saved_differs(&to_save, &last_saved) {
+            match save_grants(&grants_file, &to_save) {
+                Ok(()) => last_saved = to_save,
+                Err(e) => eprintln!("cannot save {}: {e}", grants_file.display()),
+            }
+        }
         for act in actions {
             match &act {
                 Action::Warn { user, secs_left } => enforce::warn(user, *secs_left),
@@ -315,6 +453,20 @@ pub fn run(opts: Options) -> io::Result<()> {
             }
         }
         thread::sleep(Duration::from_secs(1));
+    });
+
+    let (a, group) = (agent.clone(), opts.group.clone());
+    thread::spawn(move || {
+        thread::sleep(SWEEP_AFTER);
+        loop {
+            for user in enforce::logged_in_children(&group) {
+                if a.lock().logged_in_without_time(&user, Instant::now()) {
+                    eprintln!("{user} is logged in without time");
+                    enforce::lock(&user);
+                }
+            }
+            thread::sleep(SWEEP_EVERY);
+        }
     });
 
     for conn in listener.incoming() {

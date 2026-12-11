@@ -10,11 +10,12 @@ for f in /etc/pam.d/*; do
 done
 systemctl disable --now lfs-agent.service 2>/dev/null || true
 rm -f /etc/systemd/system/lfs-agent.service /usr/local/sbin/lfs-agent
+rm -f /usr/local/bin/lfs-helper /etc/xdg/autostart/lfs-helper.desktop
 find /usr/lib /lib -name pam_lfs.so -delete 2>/dev/null || true
 rm -rf /run/lfs
 systemctl daemon-reload
 if [[ "${1:-}" == "--purge" ]]; then
-  rm -rf /etc/lfs
+  rm -rf /etc/lfs /var/lib/lfs-agent
   groupdel lfs-children 2>/dev/null || true
 fi
 echo "Linux Family Safety spike removed."

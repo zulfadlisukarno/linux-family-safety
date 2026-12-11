@@ -1,0 +1,11 @@
+[package]
+name = "lfs-helper"
+description = "Linux Family Safety helper on the child's desktop: time left and \"ask for more time\""
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+lfs-proto = { path = "../lfs-proto" }
+ksni = { version = "0.3", default-features = false, features = ["blocking", "async-io", "ayatana"] }

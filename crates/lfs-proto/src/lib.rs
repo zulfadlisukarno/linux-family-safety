@@ -12,6 +12,13 @@ use std::io::{self, BufRead, Read, Write};
 /// Default path of the agent's socket.
 pub const DEFAULT_SOCKET: &str = "/run/lfs/agent.sock";
 
+/// Default path of the socket for the helper on the child's desktop.
+/// Anyone may connect; the agent tells callers apart by their user id.
+pub const DEFAULT_USER_SOCKET: &str = "/run/lfs/user.sock";
+
+/// Choices a child has when asking for more time, in minutes.
+pub const ASK_CHOICES_MIN: [u32; 3] = [15, 30, 60];
+
 /// Members of this group are managed children.
 pub const DEFAULT_CHILD_GROUP: &str = "lfs-children";
 
@@ -59,6 +66,10 @@ pub enum Reply {
     /// A parent said no.
     Denied {
         message: String,
+        /// The child may ask again straight away (a parent said "not now"),
+        /// as opposed to a refusal that asking again won't change.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        can_ask_again: bool,
     },
     /// Nobody answered in time.
     TimedOut,
@@ -71,6 +82,45 @@ pub enum Reply {
     Error {
         message: String,
     },
+}
+
+/// What the helper on the child's desktop may ask, about the calling user only.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum UserRequest {
+    /// Time left, and how the last "ask for more time" went.
+    MyTime,
+    /// Ask a parent for more time.
+    AskMore { minutes: u32 },
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum UserReply {
+    /// The caller is not a managed child.
+    Unmanaged,
+    Time {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        remaining_secs: Option<u64>,
+        ask: AskStatus,
+    },
+    Error {
+        message: String,
+    },
+}
+
+/// How the child's latest request for more time is going.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum AskStatus {
+    #[default]
+    None,
+    Waiting {
+        minutes: u32,
+    },
+    Approved,
+    Denied,
+    NoAnswer,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -177,6 +227,20 @@ mod tests {
         write_line(&mut buf, &r).unwrap();
         let back: Reply = read_line(&mut Cursor::new(buf)).unwrap().unwrap();
         assert_eq!(back, r);
+    }
+
+    #[test]
+    fn user_messages() {
+        let r = UserReply::Time {
+            remaining_secs: Some(60),
+            ask: AskStatus::Waiting { minutes: 30 },
+        };
+        assert_eq!(
+            serde_json::to_string(&r).unwrap(),
+            r#"{"status":"time","remaining_secs":60,"ask":{"state":"waiting","minutes":30}}"#
+        );
+        let q: UserRequest = serde_json::from_str(r#"{"op":"ask_more","minutes":15}"#).unwrap();
+        assert_eq!(q, UserRequest::AskMore { minutes: 15 });
     }
 
     #[test]

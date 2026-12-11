@@ -59,6 +59,8 @@ pub struct PendingRequest {
     pub device_name: String,
     pub service: String,
     pub created_at: i64,
+    /// Set when the child asked for more time from their desktop.
+    pub asked_minutes: Option<i64>,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -440,8 +442,15 @@ pub async fn end_now(db: &Db, child_id: i64, parent_id: i64) -> DbResult<()> {
 // ---------- requests ----------
 
 /// Open a request for this child on this computer, or keep using the one
-/// that is already waiting.
-pub async fn open_request(db: &Db, child_id: i64, device_id: i64, service: &str) -> DbResult<i64> {
+/// that is already waiting. `asked_minutes` is set when the child asks for
+/// more time from their desktop; it replaces the amount of a waiting request.
+pub async fn open_request(
+    db: &Db,
+    child_id: i64,
+    device_id: i64,
+    service: &str,
+    asked_minutes: Option<u32>,
+) -> DbResult<i64> {
     let t = now();
     let existing: Option<i64> = sqlx::query_scalar(
         "SELECT id FROM requests WHERE child_id = ? AND device_id = ? AND status = 'pending'",
@@ -451,21 +460,25 @@ pub async fn open_request(db: &Db, child_id: i64, device_id: i64, service: &str)
     .fetch_optional(db)
     .await?;
     if let Some(id) = existing {
-        sqlx::query("UPDATE requests SET last_poll = ? WHERE id = ?")
-            .bind(t)
-            .bind(id)
-            .execute(db)
-            .await?;
+        sqlx::query(
+            "UPDATE requests SET last_poll = ?, asked_minutes = COALESCE(?, asked_minutes) WHERE id = ?",
+        )
+        .bind(t)
+        .bind(asked_minutes)
+        .bind(id)
+        .execute(db)
+        .await?;
         return Ok(id);
     }
     let r = sqlx::query(
-        "INSERT INTO requests (child_id, device_id, service, status, created_at, last_poll) VALUES (?, ?, ?, 'pending', ?, ?)",
+        "INSERT INTO requests (child_id, device_id, service, status, created_at, last_poll, asked_minutes) VALUES (?, ?, ?, 'pending', ?, ?, ?)",
     )
     .bind(child_id)
     .bind(device_id)
     .bind(service)
     .bind(t)
     .bind(t)
+    .bind(asked_minutes)
     .execute(db)
     .await?;
     Ok(r.last_insert_rowid())
@@ -510,7 +523,7 @@ pub async fn expire_stale(db: &Db) -> DbResult<u64> {
 /// Waiting requests, one per child (the oldest), for the parent's dashboard.
 pub async fn pending(db: &Db) -> DbResult<Vec<PendingRequest>> {
     sqlx::query_as(
-        "SELECT r.id, r.child_id, c.display_name AS child_name, d.name AS device_name, r.service, r.created_at
+        "SELECT r.id, r.child_id, c.display_name AS child_name, d.name AS device_name, r.service, r.created_at, r.asked_minutes
          FROM requests r JOIN children c ON c.id = r.child_id JOIN devices d ON d.id = r.device_id
          WHERE r.status = 'pending' ORDER BY r.created_at",
     )
@@ -521,6 +534,28 @@ pub async fn pending(db: &Db) -> DbResult<Vec<PendingRequest>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn more_time_request_keeps_the_amount() {
+        let (db, _p, c, d) = setup().await;
+        let r = open_request(&db, c, d, "more-time", Some(30))
+            .await
+            .unwrap();
+        let list = pending(&db).await.unwrap();
+        assert_eq!(list[0].asked_minutes, Some(30));
+        // Asking again changes the amount; a login meanwhile keeps it.
+        assert_eq!(
+            open_request(&db, c, d, "more-time", Some(60))
+                .await
+                .unwrap(),
+            r
+        );
+        assert_eq!(
+            open_request(&db, c, d, "gdm-password", None).await.unwrap(),
+            r
+        );
+        assert_eq!(pending(&db).await.unwrap()[0].asked_minutes, Some(60));
+    }
 
     async fn setup() -> (Db, i64, i64, i64) {
         let db = open("sqlite::memory:").await.unwrap();
@@ -533,9 +568,9 @@ mod tests {
     #[tokio::test]
     async fn approve_answers_requests_and_extends() {
         let (db, p, c, d) = setup().await;
-        let r = open_request(&db, c, d, "gdm-password").await.unwrap();
+        let r = open_request(&db, c, d, "gdm-password", None).await.unwrap();
         assert_eq!(
-            open_request(&db, c, d, "gdm-password").await.unwrap(),
+            open_request(&db, c, d, "gdm-password", None).await.unwrap(),
             r,
             "reuses waiting request"
         );
@@ -552,7 +587,7 @@ mod tests {
     #[tokio::test]
     async fn deny_and_end_now() {
         let (db, p, c, d) = setup().await;
-        let r = open_request(&db, c, d, "login").await.unwrap();
+        let r = open_request(&db, c, d, "login", None).await.unwrap();
         assert_eq!(deny(&db, c, p).await.unwrap(), 1);
         assert_eq!(request(&db, r).await.unwrap().unwrap().status, "denied");
         approve(&db, c, 15, p).await.unwrap();
@@ -563,7 +598,7 @@ mod tests {
     #[tokio::test]
     async fn stale_requests_expire() {
         let (db, _p, c, d) = setup().await;
-        let r = open_request(&db, c, d, "login").await.unwrap();
+        let r = open_request(&db, c, d, "login", None).await.unwrap();
         sqlx::query("UPDATE requests SET last_poll = last_poll - 100")
             .execute(&db)
             .await

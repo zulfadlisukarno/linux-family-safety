@@ -665,3 +665,82 @@ async fn http_site_offers_certificate_and_redirects() {
         "https://192.168.1.5:8443/computers"
     );
 }
+
+#[tokio::test]
+async fn child_asks_for_more_time() {
+    let mut hub = Hub::new().await;
+    hub.set_up().await;
+    hub.post("/children", "username=kid&display_name=Kid").await;
+    let token = hub.add_computer("Study+PC").await;
+
+    let more = |m: u32| json!({"child": "kid", "minutes": m});
+    let (s, _) = hub
+        .api("POST", "/api/v1/device/more", &token, Some(more(0)))
+        .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (_, v) = hub
+        .api(
+            "POST",
+            "/api/v1/device/more",
+            &token,
+            Some(json!({"child": "stranger", "minutes": 30})),
+        )
+        .await;
+    assert_eq!(v["status"], "unknown_child");
+
+    // Kid has 10 minutes and asks for 30 more.
+    let kid = db::child_by_username(&hub.state.db, "kid")
+        .await
+        .unwrap()
+        .unwrap();
+    let mum = 1;
+    db::approve(&hub.state.db, kid.id, 10, mum).await.unwrap();
+    let (s, v) = hub
+        .api("POST", "/api/v1/device/more", &token, Some(more(30)))
+        .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v["status"], "pending");
+    let id = v["request_id"].as_i64().unwrap();
+
+    let page = hub.get("/live").await.body;
+    assert!(
+        page.contains("asks for <b>30 min</b> more on <b>Study PC</b>"),
+        "{page}"
+    );
+    assert!(page.contains("Give 30 min"));
+
+    let r = hub
+        .post(&format!("/requests/{id}/approve"), "minutes=30")
+        .await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER);
+    let (_, v) = hub
+        .api(
+            "GET",
+            &format!("/api/v1/device/requests/{id}?wait=0"),
+            &token,
+            None,
+        )
+        .await;
+    assert_eq!(v["status"], "granted");
+    let left = v["remaining_secs"].as_i64().unwrap();
+    assert!(
+        (39 * 60..=40 * 60).contains(&left),
+        "added to the 10 min: {left}"
+    );
+
+    // Not now
+    let (_, v) = hub
+        .api("POST", "/api/v1/device/more", &token, Some(more(15)))
+        .await;
+    let id = v["request_id"].as_i64().unwrap();
+    hub.post(&format!("/requests/{id}/deny"), "").await;
+    let (_, v) = hub
+        .api(
+            "GET",
+            &format!("/api/v1/device/requests/{id}?wait=0"),
+            &token,
+            None,
+        )
+        .await;
+    assert_eq!(v["status"], "denied");
+}

@@ -3,7 +3,9 @@
 
 use crate::config::HubConfig;
 use crate::server::Agent;
+use crate::state::ASK_TIMEOUT;
 use lfs_net::client::{http_status, HubClient};
+use lfs_proto::AskStatus;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io;
@@ -161,38 +163,100 @@ pub fn wait_for_answer(
     stop: Arc<AtomicBool>,
 ) {
     thread::spawn(move || {
-        let path = format!("/api/v1/device/requests/{request_id}?wait={LONG_POLL_SECS}");
-        while !stop.load(Ordering::Relaxed) {
-            let r: io::Result<HubReply> =
-                client.call::<(), _>("GET", &path, None, Duration::from_secs(LONG_POLL_SECS + 10));
-            match r {
-                Ok(HubReply::Granted { remaining_secs }) => {
-                    agent.lock().set_hub_grant(
-                        &user,
-                        Duration::from_secs(remaining_secs.max(1) as u64),
-                        Instant::now(),
-                    );
-                    agent.notify();
-                    return;
-                }
-                Ok(HubReply::Denied) => {
-                    let _ = agent.lock().deny(&user);
-                    agent.notify();
-                    return;
-                }
-                Ok(HubReply::Pending { .. }) => {}
-                Ok(other) => {
-                    eprintln!("request for {user} ended on the hub: {other:?}");
-                    return;
-                }
-                Err(e) if http_status(&e) == Some(404) => return,
-                Err(e) => {
-                    eprintln!("waiting for the hub: {e}");
-                    thread::sleep(Duration::from_secs(2));
-                }
+        poll_answer(&agent, &client, &user, request_id, || {
+            !stop.load(Ordering::Relaxed)
+        });
+    });
+}
+
+/// Long-poll the hub for the answer to `request_id` while `keep_going()`.
+/// Returns whether the request was answered.
+fn poll_answer(
+    agent: &Agent,
+    client: &HubClient,
+    user: &str,
+    request_id: i64,
+    keep_going: impl Fn() -> bool,
+) -> bool {
+    let path = format!("/api/v1/device/requests/{request_id}?wait={LONG_POLL_SECS}");
+    while keep_going() {
+        let r: io::Result<HubReply> =
+            client.call::<(), _>("GET", &path, None, Duration::from_secs(LONG_POLL_SECS + 10));
+        match r {
+            Ok(HubReply::Granted { remaining_secs }) => {
+                agent.lock().hub_approved(
+                    user,
+                    Duration::from_secs(remaining_secs.max(1) as u64),
+                    Instant::now(),
+                );
+                agent.notify();
+                return true;
+            }
+            Ok(HubReply::Denied) => {
+                let _ = agent.lock().deny(user, Instant::now());
+                agent.notify();
+                return true;
+            }
+            Ok(HubReply::Pending { .. }) => {}
+            Ok(other) => {
+                eprintln!("request for {user} ended on the hub: {other:?}");
+                return false;
+            }
+            Err(e) if http_status(&e) == Some(404) => return false,
+            Err(e) => {
+                eprintln!("waiting for the hub: {e}");
+                thread::sleep(Duration::from_secs(2));
             }
         }
+    }
+    false
+}
+
+#[derive(Serialize)]
+struct MoreBody<'a> {
+    child: &'a str,
+    minutes: u32,
+}
+
+/// Send the child's request for more time to the hub and wait for the
+/// answer in the background. Returns an error if the hub can't take it.
+pub fn ask_more(
+    agent: Arc<Agent>,
+    link: &HubLink,
+    client: HubClient,
+    user: String,
+    minutes: u32,
+) -> io::Result<()> {
+    let r: io::Result<HubReply> = client.call(
+        "POST",
+        "/api/v1/device/more",
+        Some(&MoreBody {
+            child: &user,
+            minutes,
+        }),
+        Duration::from_secs(10),
+    );
+    link.note(r.is_ok(), "ask for more time", r.as_ref().err());
+    let id = match r? {
+        HubReply::Pending { request_id } => request_id,
+        HubReply::UnknownChild => {
+            return Err(io::Error::other(
+                "Ask a parent to add you in Family Safety first.",
+            ))
+        }
+        other => return Err(io::Error::other(format!("unexpected answer {other:?}"))),
+    };
+    eprintln!("{user} asks for {minutes} more minutes (hub request {id})");
+    thread::spawn(move || {
+        let deadline = Instant::now() + ASK_TIMEOUT;
+        if !poll_answer(&agent, &client, &user, id, || Instant::now() < deadline) {
+            cancel_request(client, id);
+            agent
+                .lock()
+                .answer_ask(&user, AskStatus::NoAnswer, Instant::now());
+        }
     });
+    Ok(())
 }
 
 #[cfg(test)]
