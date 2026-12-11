@@ -5,7 +5,9 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-ExecStart=/usr/local/bin/lfs-hub --listen 0.0.0.0:8080 --db sqlite:///var/lib/lfs-hub/hub.db --setup-code-file /var/lib/lfs-hub/setup-code
+# HTTPS on 8443 for parents and computers; plain HTTP on 8080 only offers the
+# certificate download. Announces itself on the network with mDNS (UDP 5353).
+ExecStart=/usr/local/bin/lfs-hub --state-dir /var/lib/lfs-hub
 DynamicUser=yes
 StateDirectory=lfs-hub
 StateDirectoryMode=0700
@@ -20,7 +22,8 @@ PrivateDevices=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes
-RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# AF_NETLINK: to list the machine's addresses for the certificate and mDNS.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 RestrictNamespaces=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes

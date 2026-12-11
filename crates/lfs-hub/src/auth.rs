@@ -61,7 +61,7 @@ pub fn session_cookie(token: &str) -> String {
 }
 
 pub fn clear_cookie() -> String {
-    format!("{COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0")
+    format!("{COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0")
 }
 
 /// Refuse form posts that come from another site. Browsers always send
@@ -69,7 +69,9 @@ pub fn clear_cookie() -> String {
 pub async fn same_origin(req: Request, next: Next) -> Response {
     let unsafe_method = !matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
     let is_api = req.uri().path().starts_with("/api/");
-    if unsafe_method && !is_api && !origin_matches(req.headers()) {
+    // HTTP/2 has no Host header: the host is in the request's authority.
+    let authority = req.uri().authority().map(|a| a.as_str().to_owned());
+    if unsafe_method && !is_api && !origin_matches(req.headers(), authority.as_deref()) {
         return (
             StatusCode::FORBIDDEN,
             "Request blocked: it did not come from this hub's own pages.",
@@ -79,8 +81,12 @@ pub async fn same_origin(req: Request, next: Next) -> Response {
     next.run(req).await
 }
 
-fn origin_matches(h: &HeaderMap) -> bool {
-    let Some(host) = h.get(header::HOST).and_then(|v| v.to_str().ok()) else {
+fn origin_matches(h: &HeaderMap, authority: Option<&str>) -> bool {
+    let Some(host) = h
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .or(authority)
+    else {
         return false;
     };
     let from = h
@@ -149,27 +155,37 @@ mod tests {
 
     #[test]
     fn origin_check() {
-        assert!(origin_matches(&headers(&[
-            ("host", "hub:8080"),
-            ("origin", "http://hub:8080")
-        ])));
-        assert!(origin_matches(&headers(&[
-            ("host", "hub:8080"),
-            ("referer", "http://hub:8080/children")
-        ])));
-        assert!(!origin_matches(&headers(&[
-            ("host", "hub:8080"),
-            ("origin", "http://evil.example")
-        ])));
-        assert!(!origin_matches(&headers(&[
-            ("host", "hub:8080"),
-            ("origin", "http://hub:8080.evil.example")
-        ])));
-        assert!(!origin_matches(&headers(&[("host", "hub:8080")])));
-        assert!(!origin_matches(&headers(&[
-            ("host", "hub:8080"),
-            ("origin", "null")
-        ])));
+        let ok = |pairs: &[(&'static str, &str)], auth: Option<&str>| {
+            origin_matches(&headers(pairs), auth)
+        };
+        assert!(ok(
+            &[("host", "hub:8080"), ("origin", "http://hub:8080")],
+            None
+        ));
+        assert!(ok(
+            &[
+                ("host", "hub:8080"),
+                ("referer", "http://hub:8080/children")
+            ],
+            None
+        ));
+        assert!(!ok(
+            &[("host", "hub:8080"), ("origin", "http://evil.example")],
+            None
+        ));
+        assert!(!ok(
+            &[
+                ("host", "hub:8080"),
+                ("origin", "http://hub:8080.evil.example")
+            ],
+            None
+        ));
+        assert!(!ok(&[("host", "hub:8080")], None));
+        assert!(!ok(&[("host", "hub:8080"), ("origin", "null")], None));
+        // HTTP/2 has no Host header; the authority carries the host.
+        assert!(ok(&[("origin", "https://hub:8443")], Some("hub:8443")));
+        assert!(!ok(&[("origin", "https://evil:8443")], Some("hub:8443")));
+        assert!(!ok(&[("origin", "https://hub:8443")], None));
     }
 
     #[test]

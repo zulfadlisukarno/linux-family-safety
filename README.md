@@ -8,7 +8,7 @@ When a child logs in on an Ubuntu computer, the desktop stays locked until a par
 - **Hard to get around:** the login itself waits for approval, enforced by a root service on the child's computer.
 - **Free software:** GPLv3, written in Rust.
 
-> **Status:** step 2 in progress. The login lock is proven on Ubuntu 26.04 ([results](docs/spike-results.md)) and the [parent hub](docs/hub.md) is built; connecting children's computers to it comes next. Not ready for real use yet. See [docs/design.md](docs/design.md) for how it all fits together.
+> **Status:** step 2 in progress. The login lock is proven on Ubuntu 26.04 ([results](docs/spike-results.md)), the [parent hub](docs/hub.md) is built, and children's computers pair with it over HTTPS. The child's "ask for more time" button comes next. Not ready for real use yet. See [docs/design.md](docs/design.md) for how it all fits together.
 
 ## Roadmap
 

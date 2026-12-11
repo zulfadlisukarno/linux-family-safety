@@ -9,8 +9,12 @@
 //!   lfs-agent run [--socket PATH] [--group NAME] [--listen ADDR] [--key-file PATH]
 //!                 [--wait SECONDS] [--grace SECONDS]
 //!   lfs-agent status | approve USER MINUTES | deny USER | revoke USER   [--socket PATH]
+//!   lfs-agent pair [--hub ADDRESS] [--code CODE] | unpair   [--config PATH]
 
+mod config;
 mod enforce;
+mod hub;
+mod pair;
 mod server;
 mod state;
 mod web;
@@ -28,6 +32,9 @@ pub struct Options {
     pub key_file: String,
     pub wait: Duration,
     pub grace: Duration,
+    pub config: String,
+    pub hub: Option<String>,
+    pub code: Option<String>,
 }
 
 impl Default for Options {
@@ -39,13 +46,16 @@ impl Default for Options {
             key_file: "/etc/lfs/parent.key".into(),
             wait: Duration::from_secs(300),
             grace: Duration::from_secs(60),
+            config: config::DEFAULT_PATH.into(),
+            hub: None,
+            code: None,
         }
     }
 }
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage:\n  lfs-agent run [--socket PATH] [--group NAME] [--listen ADDR] [--key-file PATH] [--wait SECS] [--grace SECS]\n  lfs-agent status | approve USER MINUTES | deny USER | revoke USER  [--socket PATH]"
+        "usage:\n  lfs-agent run [--socket PATH] [--group NAME] [--listen ADDR] [--key-file PATH] [--wait SECS] [--grace SECS]\n  lfs-agent status | approve USER MINUTES | deny USER | revoke USER  [--socket PATH]\n  lfs-agent pair [--hub ADDRESS] [--code CODE] | unpair  [--config PATH]"
     );
     ExitCode::from(2)
 }
@@ -76,6 +86,18 @@ fn main() -> ExitCode {
             },
             "--listen" => match value() {
                 Some(v) => opts.listen = Some(v),
+                None => return usage(),
+            },
+            "--config" => match value() {
+                Some(v) => opts.config = v,
+                None => return usage(),
+            },
+            "--hub" => match value() {
+                Some(v) => opts.hub = Some(v),
+                None => return usage(),
+            },
+            "--code" => match value() {
+                Some(v) => opts.code = Some(v),
                 None => return usage(),
             },
             "--key-file" => match value() {
@@ -110,6 +132,21 @@ fn main() -> ExitCode {
                     ExitCode::FAILURE
                 }
             }
+        }
+        ["pair"] | ["unpair"] => {
+            let path = std::path::Path::new(&opts.config);
+            let r = if positional[0] == "pair" {
+                pair::run(path, opts.hub.take(), opts.code.take())
+            } else {
+                pair::unpair(path)
+            };
+            return match r {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("lfs-agent: {e}");
+                    ExitCode::FAILURE
+                }
+            };
         }
         ["status"] => Request::Status,
         ["approve", user, minutes] => match minutes.parse() {

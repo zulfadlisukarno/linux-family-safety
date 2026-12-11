@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the Linux Family Safety login spike on an Ubuntu TEST machine (a VM).
+# Install the Linux Family Safety agent on a child's Ubuntu computer.
 #
 #   sudo ./spike/install.sh --child kid
 #
@@ -51,12 +51,7 @@ if id -nG "$CHILD" | tr ' ' '\n' | grep -qxE 'sudo|admin|root'; then
 fi
 usermod -aG "$GROUP" "$CHILD"
 
-echo "==> Creating the parent key"
 install -d -m 0755 /etc/lfs /etc/lfs/backup
-if [[ ! -s /etc/lfs/parent.key ]]; then
-  (umask 077; head -c 18 /dev/urandom | base64 | tr '+/' '-_' > /etc/lfs/parent.key)
-fi
-chmod 0600 /etc/lfs/parent.key
 
 echo "==> Adding the module to login services"
 # The lines must go BEFORE "@include common-account": on Ubuntu desktops that file
@@ -100,14 +95,14 @@ echo "==> Starting the agent"
 systemctl daemon-reload
 systemctl enable --now lfs-agent.service
 systemctl restart lfs-agent.service
-if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
-  ufw allow 8080/tcp >/dev/null && echo "    opened port 8080 in the firewall"
+echo
+echo "Done. '$CHILD' now needs a parent's approval to log in."
+echo
+if [[ -s /etc/lfs/agent.json ]]; then
+  echo "This computer is already paired with a hub."
+else
+  echo "Next, connect this computer to your Family Safety hub:"
+  echo "  1. On the hub's Computers page, press \"Get a pairing code\"."
+  echo "  2. Here, run:  sudo lfs-agent pair"
+  echo "Until then, a parent can approve on this computer with:  sudo lfs-agent approve $CHILD 30"
 fi
-
-ip="$(hostname -I | awk '{print $1}')"
-echo
-echo "Done. Open this on your phone or another computer on the same network:"
-echo
-echo "    http://${ip:-THIS-MACHINE-IP}:8080/?key=$(cat /etc/lfs/parent.key)"
-echo
-echo "Then log out and sign in as '$CHILD'. Follow docs/spike-login-gate.md for the tests."

@@ -55,6 +55,9 @@ static NOTIFICATION_IDS: Mutex<Option<HashMap<String, u32>>> = Mutex::new(None);
 
 /// Show a notification in the child's desktop session.
 pub fn warn(user: &str, secs_left: u64) {
+    if sessions(user).is_empty() {
+        return; // not logged in here
+    }
     eprintln!("warning {user}: {secs_left}s left");
     let Ok(Some(u)) = nix::unistd::User::from_name(user) else {
         return;

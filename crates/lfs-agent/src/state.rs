@@ -21,6 +21,8 @@ struct Grant {
     until: Instant,
     /// How many entries of `WARN_AT` were already sent.
     warned: usize,
+    /// Came from the hub, so the hub can change or end it.
+    from_hub: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -101,10 +103,63 @@ impl State {
         let left = until - now;
         // Re-arm the warnings that are still ahead of us.
         let warned = WARN_AT.iter().filter(|w| left <= **w).count();
-        self.grants.insert(user.to_owned(), Grant { until, warned });
+        let from_hub = self.grants.get(user).is_some_and(|g| g.from_hub);
+        self.grants.insert(
+            user.to_owned(),
+            Grant {
+                until,
+                warned,
+                from_hub,
+            },
+        );
         self.pending.remove(user);
         self.expired.remove(user);
         Ok(left)
+    }
+
+    /// Set the time left as the hub reports it.
+    pub fn set_hub_grant(&mut self, user: &str, left: Duration, now: Instant) {
+        if left.is_zero() {
+            return;
+        }
+        let until = now + left;
+        match self.grants.get_mut(user) {
+            // Ignore jitter of a few seconds from network delay.
+            Some(g)
+                if g.from_hub
+                    && g.until.max(until) - g.until.min(until) < Duration::from_secs(3) => {}
+            Some(g) => {
+                g.until = until;
+                g.warned = WARN_AT.iter().filter(|w| left <= **w).count();
+                g.from_hub = true;
+            }
+            None => {
+                let warned = WARN_AT.iter().filter(|w| left <= **w).count();
+                self.grants.insert(
+                    user.to_owned(),
+                    Grant {
+                        until,
+                        warned,
+                        from_hub: true,
+                    },
+                );
+            }
+        }
+        self.pending.remove(user);
+        self.expired.remove(user);
+    }
+
+    /// Bring hub grants in line with the hub's list: update those it lists,
+    /// and end those it no longer lists (a parent pressed *End now*).
+    pub fn sync_hub(&mut self, hub: &HashMap<String, Duration>, now: Instant) {
+        for (user, left) in hub {
+            self.set_hub_grant(user, *left, now);
+        }
+        for (user, g) in self.grants.iter_mut() {
+            if g.from_hub && !hub.contains_key(user) && g.until > now {
+                g.until = now;
+            }
+        }
     }
 
     /// End a grant now. The next tick locks, and logs out after the grace period.
@@ -328,6 +383,40 @@ mod tests {
         assert_eq!(
             s.tick(t0 + 2 * MIN),
             vec![Action::Terminate { user: "kid".into() }]
+        );
+    }
+
+    #[test]
+    fn hub_sync_updates_and_ends() {
+        let t0 = Instant::now();
+        let mut s = st();
+        s.approve("local", 30, t0).unwrap();
+        let mut hub = HashMap::new();
+        hub.insert("kid".to_owned(), 20 * MIN);
+        s.sync_hub(&hub, t0);
+        assert_eq!(s.remaining("kid", t0), Some(20 * MIN));
+        // Parent added time on the hub
+        hub.insert("kid".to_owned(), 50 * MIN);
+        s.sync_hub(&hub, t0 + MIN);
+        assert_eq!(s.remaining("kid", t0 + MIN), Some(50 * MIN));
+        // Small differences from network delay are ignored
+        hub.insert("kid".to_owned(), 50 * MIN - Duration::from_secs(12));
+        s.sync_hub(&hub, t0 + MIN + Duration::from_secs(10));
+        assert_eq!(
+            s.remaining("kid", t0 + MIN + Duration::from_secs(10)),
+            Some(50 * MIN - Duration::from_secs(10))
+        );
+        // Parent pressed End now: the hub stops listing it
+        hub.clear();
+        s.sync_hub(&hub, t0 + 2 * MIN);
+        assert_eq!(
+            s.tick(t0 + 2 * MIN),
+            vec![Action::Lock { user: "kid".into() }]
+        );
+        assert_eq!(
+            s.remaining("local", t0 + 2 * MIN),
+            Some(28 * MIN),
+            "local grants are left alone"
         );
     }
 

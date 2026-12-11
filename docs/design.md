@@ -63,7 +63,7 @@ Suggested libraries: `tokio`, `axum`, `sqlx` (SQLite), `zbus` (D-Bus/logind), `p
 
 The parent web app is server-rendered HTML (askama templates) with a few lines of plain JavaScript that refresh the dashboard, so the whole project stays in Rust and is easy for newcomers. No assets come from the internet. It can grow into a richer front end later if needed.
 
-Time belongs to the **child**, not the computer: the hub keeps one running grant per child, used on whichever computer they log in to. Computers wait for an answer with long polling (`GET …/requests/{id}?wait=25`). See [hub.md](hub.md).
+Time belongs to the **child**, not the computer: the hub keeps one running grant per child, used on whichever computer they log in to. Computers wait for an answer with long polling (`GET …/requests/{id}?wait=20`), and check the list of running grants every 10 seconds, so *+time* and *End now* reach them within 10 seconds. If the hub can't be reached at login, the child is told so and a parent can still approve on the computer (`sudo lfs-agent approve`); offline codes come in step 3. See [hub.md](hub.md).
 
 ## 4. Holding the login: the key decision
 
@@ -102,10 +102,11 @@ Let the session start, then `lfs-agent` immediately locks it through logind (`Lo
 
 ## 6. Hub, pairing and security
 
-- **Discovery:** the hub advertises `_lfs._tcp` over mDNS; the agent can also be given an address manually.
-- **Pairing:** a parent clicks *Add computer* in the web app and gets a 6-digit code (valid 10 minutes). On the child PC, an admin runs `sudo lfs-agent pair`, which finds the hub and asks for the code. They then exchange keys; the agent pins the hub's certificate and the hub issues the agent a client certificate. After that all traffic is mutual TLS.
-- **Parent login:** a passphrase per parent, plus optional pairing of each parent device as a trusted client. Sessions use secure, HTTP-only cookies.
-- **HTTPS on the LAN:** the hub creates its own local certificate authority on first run. Parent devices install the CA once (QR code in the setup page), which is also what makes the PWA and its notifications work.
+- **Discovery:** the hub announces `_lfs-hub._tcp` over mDNS. `lfs-agent pair` finds it, or takes `--hub ADDRESS`.
+- **HTTPS on the LAN:** on first start the hub creates its own certificate authority (CA). On every start (and daily) it issues an HTTPS certificate for the fixed name `lfs-hub`, its host name and its current addresses. Parents install the CA once from `http://hub:8080/` (the only thing plain HTTP serves).
+- **Pairing:** a parent presses *Get a pairing code* on the Computers page (6 digits, valid 10 minutes, one at a time). On the child PC an admin runs `sudo lfs-agent pair` and types it. Both sides run **SPAKE2** with the code as the password, and the hub proves with the shared key which CA it uses. So a wrong code or a fake hub is refused, and an eavesdropper can't test codes offline. Every attempt uses up a try (5 per code). The hub then gives the agent a random 256-bit key.
+- **Afterwards:** the agent only trusts the hub's CA, and checks the name `lfs-hub` whatever address it uses. It sends its key as a bearer token. The hub stores keys hashed, and removing a computer revokes its key. (This replaces the client certificates first planned: same protection with much less code.)
+- **Parent login:** a passphrase per parent (Argon2id), `Secure`, `HttpOnly`, `SameSite=Strict` cookies, lockout after 5 wrong passphrases, a same-origin check on every form post, and a strict Content Security Policy.
 
 ## 7. Notifications to parents
 

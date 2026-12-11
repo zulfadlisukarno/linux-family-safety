@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Family Safety hub{% endblock %}
+{% block content %}
+<h1>Family Safety hub</h1>
+<p>The hub uses its own certificate to keep your connection private. Install it once on each phone or computer you use as a parent, then open the hub.</p>
+<p><a class="button ok" href="/ca.crt">Download the hub certificate</a></p>
+<h2>Install it</h2>
+<ul>
+  <li><b>Android:</b> Settings → Security → More security settings → Install from device storage → CA certificate, then pick the downloaded file.</li>
+  <li><b>iPhone / iPad:</b> open the downloaded profile in Settings → Profile Downloaded → Install. Then Settings → General → About → Certificate Trust Settings, and turn on "Family Safety hub CA".</li>
+  <li><b>Ubuntu (Chrome/Chromium):</b> Settings → Privacy and security → Security → Manage certificates → Authorities → Import.</li>
+  <li><b>Firefox:</b> Settings → Privacy &amp; Security → Certificates → View Certificates → Authorities → Import, and tick "Trust this CA to identify websites".</li>
+</ul>
+<p>Then open <a href="{{ https_url }}">{{ https_url }}</a>.</p>
+<p class="muted">Skipped this step? Your browser will warn that the connection is not private. It is safe to continue on your home network, but installing the certificate removes the warning.</p>
+{% endblock %}

@@ -8,7 +8,7 @@ The hub is the family's home base: parents use its web app to approve time, and 
 
 It needs very little: a few MB of memory and disk.
 
-> **Status (step 2, part 1):** the hub, its parent web app and the API for children's computers are done. Computers don't connect to it yet (that comes in part 2, along with HTTPS and pairing with a short code), so for now use it on your home network only.
+> **Status (step 2, part 2):** the hub, its parent web app, HTTPS and pairing children's computers are done. The child's own "ask for more time" button comes in part 3. Not ready for real use yet.
 
 ## Install
 
@@ -27,15 +27,33 @@ cargo build --release -p lfs-hub
 sudo ./packaging/hub/install.sh
 ```
 
-The installer sets up a `lfs-hub` systemd service. It runs as an unprivileged, sandboxed user and keeps its database in `/var/lib/private/lfs-hub/`. On first install it prints a link and an 8-digit **setup code**.
+The installer sets up a `lfs-hub` systemd service. It runs as an unprivileged, sandboxed user and keeps its database and certificates in `/var/lib/private/lfs-hub/`. It opens these ports in `ufw` if `ufw` is active:
+
+| Port | What |
+|---|---|
+| 8443/tcp | The hub over HTTPS: the parent web app and the API for children's computers. |
+| 8080/tcp | Plain HTTP, only to download the hub's certificate. Everything else redirects to HTTPS. |
+| 5353/udp | mDNS, so children's computers find the hub by themselves. |
+
+On first install it prints the links, an 8-digit **setup code** and the hub's **fingerprint** (like `AB12 CD34 EF56`).
 
 ## First run
 
-1. Open `http://<hub address>:8080/setup` on your phone or computer.
-2. Enter the setup code and create your parent account. If you lose the code, run `sudo cat /var/lib/private/lfs-hub/setup-code` or check `journalctl -u lfs-hub`.
+1. Open `http://<hub address>:8080/` on your phone or computer and install the hub's certificate, following the steps on that page for your device. The hub makes its own small certificate authority, so no internet service is involved. Check that the fingerprint the page shows matches the one the installer printed.
+2. Open `https://<hub address>:8443/setup`, enter the setup code and create your parent account. If you lose the code, run `sudo cat /var/lib/private/lfs-hub/setup-code` or check `journalctl -u lfs-hub`.
 3. Under **Parents**, add the other parent if you like.
 4. Under **Children**, add each child with the **user name they log in with** on their computers (for example `aisyah`).
-5. Under **Computers**, add each child's computer. You get a key to give to that computer's agent. Part 2 replaces this key with pairing by code.
+5. Pair each child's computer (below).
+
+## Pair a child's computer
+
+1. On the child's computer, install the agent (see [spike/install.sh](../spike/install.sh) for now; a proper package comes in step 4).
+2. In the hub, open **Computers**, type a name such as `Study PC` and press **Get a pairing code**. The hub shows a 6-digit code, valid for 10 minutes.
+3. On the child's computer run `sudo lfs-agent pair`. It finds the hub on the network (or asks for its address), shows the hub's fingerprint so you can check it, then asks for the code.
+
+The computer is paired once the hub lists it. A code works once; 5 wrong tries cancel it. To unpair, press **Remove** in the hub, or run `sudo lfs-agent unpair` on the computer.
+
+If the hub can't be reached when a child logs in, the computer says so and a parent can still approve on that computer with `sudo lfs-agent approve <child> <minutes>`.
 
 On a phone, use the browser's *Add to Home screen* to open the hub like an app.
 
@@ -56,17 +74,21 @@ Run the installer again with a newer build to upgrade; your data stays. `sudo ./
 
 - Passphrases are stored with Argon2id. Session cookies are `HttpOnly` and `SameSite=Strict`. After 5 wrong passphrases a user name is locked for 5 minutes.
 - Forms only work from the hub's own pages (same-origin check), and pages send a strict Content Security Policy.
-- Computer keys are stored hashed. Removing a computer revokes its key.
-- Traffic is plain HTTP until part 2 adds HTTPS with a local certificate authority. Until then, keep the hub on your home network and don't forward its port from the internet.
+- All traffic uses HTTPS with the hub's own certificate authority. Its private key never leaves the hub (`ca.key`, readable only by the service). The site certificate is renewed automatically.
+- Pairing uses SPAKE2 with the 6-digit code, so someone on the network who sees the exchange learns nothing they can guess offline, and a fake hub can't pass the check without the code. The code also confirms the hub's certificate, so the computer then trusts only that certificate.
+- Each paired computer gets its own random key, stored hashed on the hub and readable only by root on the computer (`/etc/lfs/agent.json`). Removing a computer revokes its key.
+- The hub is meant for your home network. Don't forward its ports from the internet.
 
 ## API for children's computers
 
-Used by the agent (part 2). Every call sends `Authorization: Bearer <computer key>`.
+Used by `lfs-agent` over HTTPS. Pairing calls need no key; every other call sends `Authorization: Bearer <computer key>`.
 
 | Call | Purpose |
 |---|---|
+| `POST /api/v1/pair/start` `{"msg":"…"}` | Pairing, step 1: the agent's SPAKE2 message. Answers the hub's message and its proof. Counts one try against the code. |
+| `POST /api/v1/pair/finish` `{"session":"…","proof":"…","hostname":"…"}` | Pairing, step 2: the agent's proof. Answers the computer's key and name. |
 | `POST /api/v1/device/login` `{"child":"aisyah","service":"gdm-password"}` | Ask for time. Answers `granted` (with `remaining_secs`), `pending` (with `request_id`) or `unknown_child`. |
-| `GET /api/v1/device/requests/{id}?wait=25` | Wait up to `wait` seconds (max 30) for the parent. Answers `pending`, `granted`, `denied`, `cancelled` or `expired`. |
+| `GET /api/v1/device/requests/{id}?wait=20` | Wait up to `wait` seconds (max 30) for the parent. Answers `pending`, `granted`, `denied`, `cancelled` or `expired`. |
 | `POST /api/v1/device/requests/{id}/cancel` | The child gave up waiting. |
 | `GET /api/v1/device/grants` | Time left for every child, for enforcement. |
 

@@ -26,7 +26,7 @@ struct Res {
 impl Hub {
     async fn new() -> Self {
         let db = db::open("sqlite::memory:").await.unwrap();
-        let state = AppState::new(db);
+        let state = AppState::new(db, b"test CA certificate".to_vec());
         Hub {
             app: app(state.clone()),
             state,
@@ -115,11 +115,80 @@ impl Hub {
         self.cookie = Some(r.set_cookie.unwrap().split(';').next().unwrap().to_owned());
     }
 
+    /// Add a computer on the Computers page and pair it like the agent does.
     async fn add_computer(&self, name: &str) -> String {
         let r = self.post("/computers", &format!("name={name}")).await;
-        assert_eq!(r.status, StatusCode::OK);
-        let start = r.body.find("<code class=\"token\">").unwrap() + "<code class=\"token\">".len();
-        r.body[start..start + 48].to_owned()
+        assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
+        let page = self.get("/computers").await.body;
+        let start = page.find("<p class=\"code\">").unwrap() + "<p class=\"code\">".len();
+        let code = page[start..start + 7].to_owned(); // "123 456"
+        self.pair(&code).await.expect("pairing works")
+    }
+
+    /// The agent's side of pairing. Returns the computer's key, or the HTTP status.
+    async fn pair(&self, code: &str) -> Result<String, StatusCode> {
+        let ca_fp = lfs_net::fingerprint(b"test CA certificate");
+        let (ours, msg) = lfs_net::Pairing::agent(code);
+        let (s, v) = self
+            .call(
+                "POST",
+                "/api/v1/pair/start",
+                None,
+                Some(json!({ "msg": lfs_net::b64(&msg) })),
+            )
+            .await;
+        if s != StatusCode::OK {
+            return Err(s);
+        }
+        let key = ours
+            .finish(&lfs_net::unb64(v["msg"].as_str().unwrap()).unwrap())
+            .unwrap();
+        let hub_ok = key.check_hub_proof(
+            &ca_fp,
+            &lfs_net::unb64(v["proof"].as_str().unwrap()).unwrap(),
+        );
+        // A wrong code shows up here first: the agent stops, but tells the hub so the try counts.
+        let proof = key.agent_proof(&ca_fp);
+        let body =
+            json!({ "session": v["session"], "proof": lfs_net::b64(&proof), "hostname": "kidpc" });
+        let (s, v) = self
+            .call("POST", "/api/v1/pair/finish", None, Some(body))
+            .await;
+        if s != StatusCode::OK {
+            return Err(s);
+        }
+        assert!(
+            hub_ok,
+            "hub proof must check out when the hub accepted ours"
+        );
+        Ok(v["token"].as_str().unwrap().to_owned())
+    }
+
+    async fn call(
+        &self,
+        method: &str,
+        uri: &str,
+        token: Option<&str>,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let mut b = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::HOST, HOST)
+            .header(header::CONTENT_TYPE, "application/json");
+        if let Some(t) = token {
+            b = b.header(header::AUTHORIZATION, format!("Bearer {t}"));
+        }
+        let res = self
+            .send(
+                b.body(Body::from(body.map(|v| v.to_string()).unwrap_or_default()))
+                    .unwrap(),
+            )
+            .await;
+        (
+            res.status,
+            serde_json::from_str(&res.body).unwrap_or(Value::Null),
+        )
     }
 }
 
@@ -501,5 +570,98 @@ async fn security_headers_present() {
     assert_eq!(
         res.headers().get(header::REFERRER_POLICY).unwrap(),
         "same-origin"
+    );
+}
+
+#[tokio::test]
+async fn pairing_codes() {
+    let mut hub = Hub::new().await;
+    hub.set_up().await;
+
+    // No code yet
+    assert_eq!(hub.pair("123456").await, Err(StatusCode::NOT_FOUND));
+
+    // Wrong code: refused, and the code is used up after 5 tries
+    hub.post("/computers", "name=Study+PC").await;
+    let page = hub.get("/computers").await.body;
+    assert!(page.contains("sudo lfs-agent pair") && page.contains("Study PC"));
+    let code = db::active_pair_code(&hub.state.db)
+        .await
+        .unwrap()
+        .unwrap()
+        .code;
+    let wrong = if code == "000000" { "111111" } else { "000000" };
+    for _ in 0..4 {
+        assert_eq!(hub.pair(wrong).await, Err(StatusCode::FORBIDDEN));
+    }
+    assert_eq!(hub.pair(wrong).await, Err(StatusCode::FORBIDDEN));
+    assert_eq!(
+        hub.pair(&code).await,
+        Err(StatusCode::NOT_FOUND),
+        "locked after 5 tries, even with the right code"
+    );
+
+    // Right code: paired, code used up, computer listed with its host name
+    hub.post("/computers", "name=Study+PC").await;
+    let code = db::active_pair_code(&hub.state.db)
+        .await
+        .unwrap()
+        .unwrap()
+        .code;
+    let token = hub
+        .pair(&format!("{}-{}", &code[..3], &code[3..]))
+        .await
+        .unwrap();
+    assert_eq!(token.len(), 64);
+    assert_eq!(
+        hub.pair(&code).await,
+        Err(StatusCode::NOT_FOUND),
+        "single use"
+    );
+    let page = hub.get("/computers").await.body;
+    assert!(
+        page.contains("Study PC")
+            && page.contains("kidpc")
+            && !page.contains("sudo lfs-agent pair")
+    );
+    let (s, _) = hub.api("GET", "/api/v1/device/grants", &token, None).await;
+    assert_eq!(s, StatusCode::OK, "the new key works");
+
+    // Cancel
+    hub.post("/computers", "name=Lounge+PC").await;
+    hub.post("/computers/pairing/cancel", "").await;
+    assert!(db::active_pair_code(&hub.state.db).await.unwrap().is_none());
+
+    // Removing a computer revokes its key
+    let id = db::devices(&hub.state.db).await.unwrap()[0].id;
+    hub.post(&format!("/computers/{id}/delete"), "").await;
+    let (s, _) = hub.api("GET", "/api/v1/device/grants", &token, None).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn http_site_offers_certificate_and_redirects() {
+    let hub = Hub::new().await;
+    let app = lfs_hub::http_app(hub.state.clone(), 8443);
+    let get = |uri: &str| {
+        let app = app.clone();
+        let req = Request::get(uri)
+            .header(header::HOST, "192.168.1.5:8080")
+            .body(Body::empty())
+            .unwrap();
+        async move { app.oneshot(req).await.unwrap() }
+    };
+    let res = get("/ca.crt").await;
+    assert_eq!(res.status(), StatusCode::OK);
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(&body[..], b"test CA certificate");
+    let res = get("/").await;
+    let body =
+        String::from_utf8(res.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    assert!(body.contains("https://192.168.1.5:8443/"));
+    let res = get("/computers").await;
+    assert_eq!(
+        res.headers()[header::LOCATION],
+        "https://192.168.1.5:8443/computers"
     );
 }

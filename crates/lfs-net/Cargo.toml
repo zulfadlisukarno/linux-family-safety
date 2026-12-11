@@ -1,0 +1,21 @@
+[package]
+name = "lfs-net"
+description = "Pairing and HTTPS helpers shared by the Linux Family Safety agent and hub"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = []
+# Blocking HTTPS client used by the agent.
+client = ["dep:rustls"]
+
+[dependencies]
+base64 = "0.22"
+hmac = "0.13"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"], optional = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+sha2 = "0.11"
+spake2 = "0.4"
