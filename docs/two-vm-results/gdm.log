@@ -1,0 +1,346 @@
+Dec 11 11:00:45 lfs-spike sudo[7526]: parent :  PWD=/home/parent/lfs ; USER=root ; COMMAND=/usr/bin/diff -q /etc/lfs/backup/gdm-password /etc/pam.d/gdm-password
+Dec 11 11:00:45 lfs-spike sudo[7530]: parent :  PWD=/home/parent/lfs ; USER=root ; COMMAND=/usr/bin/diff -q /etc/lfs/backup/gdm-fingerprint /etc/pam.d/gdm-fingerprint
+Dec 11 11:00:45 lfs-spike sudo[7534]: parent :  PWD=/home/parent/lfs ; USER=root ; COMMAND=/usr/bin/diff -q /etc/lfs/backup/gdm-smartcard /etc/pam.d/gdm-smartcard
+Dec 11 11:00:45 lfs-spike sudo[7537]: parent :  PWD=/home/parent/lfs ; USER=root ; COMMAND=/usr/bin/diff -q /etc/lfs/backup/gdm-autologin /etc/pam.d/gdm-autologin
+Dec 11 11:04:59 lfs-spike systemd[6097]: launchpadlib-cache-clean.service - Clean up old files in the Launchpadlib cache skipped, unmet condition check ConditionPathExists=/run/gdm3/home/gdm-greeter/.launchpadlib/api.launchpad.net/cache
+Dec 11 11:05:07 lfs-spike gdm-password][12569]: gkr-pam: unable to locate daemon control file
+Dec 11 11:05:07 lfs-spike gdm-password][12569]: gkr-pam: stashed password to try later in open session
+Dec 11 11:05:07 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 11:05:10 lfs-spike gdm-password][12569]: pam_lfs(gdm-password:account): kid allowed, 1799s left
+Dec 11 11:05:10 lfs-spike gdm-password][12569]: pam_unix(gdm-password:session): session opened for user kid(uid=1001) by kid(uid=0)
+Dec 11 11:05:10 lfs-spike gdm-password][12569]: gkr-pam: unlocked login keyring
+Dec 11 11:05:13 lfs-spike gnome-shell[12992]: Registering session with GDM
+Dec 11 11:05:13 lfs-spike gnome-shell[12992]: Registering display with GDM
+Dec 11 11:05:13 lfs-spike systemd[6097]: Stopping org.gnome.Shell@gdm.service - GNOME Shell...
+Dec 11 11:05:13 lfs-spike systemd[6097]: Stopped org.gnome.Shell@gdm.service - GNOME Shell.
+Dec 11 11:05:13 lfs-spike systemd[6097]: org.gnome.Shell@gdm.service: Consumed 2.631s CPU time over 5min 21.509s wall clock time, 458.6M memory peak.
+Dec 11 11:05:15 lfs-spike gdm-launch-environment][6084]: pam_unix(gdm-launch-environment:session): session closed for user gdm-greeter
+Dec 11 11:05:15 lfs-spike gdm3[6068]: Gdm: Child process -6141 was already dead.
+Dec 11 11:05:25 lfs-spike (sd-pam)[6105]: pam_unix(systemd-user:session): session closed for user gdm-greeter
+Dec 11 11:13:07 lfs-spike systemd[1]: session-31.scope: Killing process 12569 (gdm-session-wor) with signal SIGTERM.
+Dec 11 11:13:07 lfs-spike systemd[1]: session-31.scope: Killing process 12834 (gdm-wayland-ses) with signal SIGTERM.
+Dec 11 11:13:07 lfs-spike gdm-password][12569]: pam_unix(gdm-password:session): session closed for user kid
+Dec 11 11:13:07 lfs-spike gdm3[6068]: Gdm: Freeing conversation 'gdm-password' with active job
+Dec 11 11:13:07 lfs-spike gdm-launch-environment][19461]: pam_unix(gdm-launch-environment:session): session opened for user gdm-greeter(uid=60579) by (uid=0)
+Dec 11 11:13:07 lfs-spike systemd-logind[5773]: New session 'c2' of user 'gdm-greeter' with class 'greeter' and type 'wayland'.
+Dec 11 11:13:07 lfs-spike (systemd)[19567]: pam_unix(systemd-user:session): session opened for user gdm-greeter(uid=60579) by gdm-greeter(uid=0)
+Dec 11 11:13:07 lfs-spike systemd-logind[5773]: New session '88' of user 'gdm-greeter' with class 'manager-early' and type 'unspecified'.
+Dec 11 11:13:07 lfs-spike systemd[19567]: snapd.session-agent.socket - REST API socket for snapd user session agent skipped, unmet condition check ConditionGroup=!gdm
+Dec 11 11:13:07 lfs-spike systemd[19567]: snapd.session-agent.socket - REST API socket for snapd user session agent skipped, unmet condition check ConditionGroup=!gdm
+Dec 11 11:13:07 lfs-spike systemd[1]: Started session-c2.scope - Session c2 of User gdm-greeter.
+Dec 11 11:13:08 lfs-spike systemd[19567]: Starting org.gnome.Shell@gdm.service - GNOME Shell...
+Dec 11 11:13:08 lfs-spike dbus-daemon[19643]: [session uid=60579 pid=19643 pidfd=5] Activating via systemd: service name='org.a11y.Bus' unit='at-spi-dbus-bus.service' requested by ':1.19' (uid=60579 pid=19880 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 11:13:08 lfs-spike at-spi-bus-launcher[19935]: dbus-daemon[19935]: Activating service name='org.a11y.atspi.Registry' requested by ':1.0' (uid=60579 pid=19880 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 11:13:08 lfs-spike dbus-daemon[5742]: [system] Activating via systemd: service name='org.freedesktop.locale1' unit='dbus-org.freedesktop.locale1.service' requested by ':1.485' (uid=60579 pid=19880 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 11:13:08 lfs-spike dbus-daemon[19643]: [session uid=60579 pid=19643 pidfd=5] Activating service name='org.gnome.Shell.Screencast' requested by ':1.17' (uid=60579 pid=19880 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 11:13:08 lfs-spike dbus-daemon[19643]: [session uid=60579 pid=19643 pidfd=5] Activating via systemd: service name='org.freedesktop.impl.portal.PermissionStore' unit='xdg-permission-store.service' requested by ':1.17' (uid=60579 pid=19880 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 11:13:08 lfs-spike gnome-shell[19880]: Registering session with GDM
+Dec 11 11:13:08 lfs-spike dbus-daemon[19643]: [session uid=60579 pid=19643 pidfd=5] Activating service name='org.gnome.Shell.Notifications' requested by ':1.17' (uid=60579 pid=19880 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 11:13:08 lfs-spike systemd[19567]: Started org.gnome.Shell@gdm.service - GNOME Shell.
+Dec 11 11:13:09 lfs-spike gnome-shell[19880]: Registering display with GDM
+Dec 11 11:13:09 lfs-spike dbus-daemon[5742]: [system] Activating via systemd: service name='net.reactivated.Fprint' unit='fprintd.service' requested by ':1.485' (uid=60579 pid=19880 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 11:13:09 lfs-spike dbus-daemon[5742]: [system] Activating via systemd: service name='org.freedesktop.GeoClue2' unit='geoclue.service' requested by ':1.485' (uid=60579 pid=19880 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 11:13:30 lfs-spike gdm-password][20726]: gkr-pam: unable to locate daemon control file
+Dec 11 11:13:30 lfs-spike gdm-password][20726]: gkr-pam: stashed password to try later in open session
+Dec 11 11:13:30 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 11:15:19 lfs-spike gdm-password][20726]: pam_lfs(gdm-password:account): kid asks again
+Dec 11 11:15:19 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 11:15:43 lfs-spike gdm-password][20726]: pam_lfs(gdm-password:account): kid asks again
+Dec 11 11:15:43 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 11:15:46 lfs-spike gdm-password][20726]: pam_lfs(gdm-password:account): kid allowed, 899s left
+Dec 11 11:15:46 lfs-spike gdm-password][20726]: pam_unix(gdm-password:session): session opened for user kid(uid=1001) by kid(uid=0)
+Dec 11 11:15:46 lfs-spike gdm-password][20726]: gkr-pam: unlocked login keyring
+Dec 11 11:15:49 lfs-spike gnome-shell[21457]: Registering session with GDM
+Dec 11 11:15:50 lfs-spike gnome-shell[21457]: Registering display with GDM
+Dec 11 11:15:50 lfs-spike systemd[19567]: Stopping org.gnome.Shell@gdm.service - GNOME Shell...
+Dec 11 11:15:50 lfs-spike systemd[19567]: Stopped org.gnome.Shell@gdm.service - GNOME Shell.
+Dec 11 11:15:50 lfs-spike systemd[19567]: org.gnome.Shell@gdm.service: Consumed 2.252s CPU time over 2min 42.281s wall clock time, 176.9M memory peak.
+Dec 11 11:15:51 lfs-spike gdm-launch-environment][19461]: pam_unix(gdm-launch-environment:session): session closed for user gdm-greeter
+Dec 11 11:15:51 lfs-spike gdm3[6068]: Gdm: Child process -19650 was already dead.
+Dec 11 11:16:05 lfs-spike systemd[1]: session-94.scope: Killing process 20726 (gdm-session-wor) with signal SIGTERM.
+Dec 11 11:16:05 lfs-spike systemd[1]: session-94.scope: Killing process 21301 (gdm-wayland-ses) with signal SIGTERM.
+Dec 11 11:16:05 lfs-spike gdm-password][20726]: pam_unix(gdm-password:session): session closed for user kid
+Dec 11 11:16:05 lfs-spike gdm3[6068]: Gdm: Freeing conversation 'gdm-password' with active job
+Dec 11 11:16:05 lfs-spike gdm-launch-environment][22714]: pam_unix(gdm-launch-environment:session): session opened for user gdm-greeter(uid=60580) by (uid=0)
+Dec 11 11:16:05 lfs-spike systemd-logind[5773]: New session 'c3' of user 'gdm-greeter' with class 'greeter' and type 'wayland'.
+Dec 11 11:16:05 lfs-spike (systemd)[22820]: pam_unix(systemd-user:session): session opened for user gdm-greeter(uid=60580) by gdm-greeter(uid=0)
+Dec 11 11:16:05 lfs-spike systemd-logind[5773]: New session '99' of user 'gdm-greeter' with class 'manager-early' and type 'unspecified'.
+Dec 11 11:16:06 lfs-spike systemd[22820]: snapd.session-agent.socket - REST API socket for snapd user session agent skipped, unmet condition check ConditionGroup=!gdm
+Dec 11 11:16:06 lfs-spike systemd[22820]: snapd.session-agent.socket - REST API socket for snapd user session agent skipped, unmet condition check ConditionGroup=!gdm
+Dec 11 11:16:06 lfs-spike systemd[1]: Started session-c3.scope - Session c3 of User gdm-greeter.
+Dec 11 11:16:06 lfs-spike systemd[22820]: Starting org.gnome.Shell@gdm.service - GNOME Shell...
+Dec 11 11:16:06 lfs-spike dbus-daemon[22895]: [session uid=60580 pid=22895 pidfd=5] Activating via systemd: service name='org.a11y.Bus' unit='at-spi-dbus-bus.service' requested by ':1.19' (uid=60580 pid=23072 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 11:16:06 lfs-spike at-spi-bus-launcher[23127]: dbus-daemon[23127]: Activating service name='org.a11y.atspi.Registry' requested by ':1.0' (uid=60580 pid=23072 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 11:16:07 lfs-spike dbus-daemon[22895]: [session uid=60580 pid=22895 pidfd=5] Activating service name='org.gnome.Shell.Screencast' requested by ':1.18' (uid=60580 pid=23072 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 11:16:07 lfs-spike dbus-daemon[22895]: [session uid=60580 pid=22895 pidfd=5] Activating via systemd: service name='org.freedesktop.impl.portal.PermissionStore' unit='xdg-permission-store.service' requested by ':1.18' (uid=60580 pid=23072 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 11:16:07 lfs-spike gnome-shell[23072]: Registering session with GDM
+Dec 11 11:16:07 lfs-spike dbus-daemon[22895]: [session uid=60580 pid=22895 pidfd=5] Activating service name='org.gnome.Shell.Notifications' requested by ':1.18' (uid=60580 pid=23072 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 11:16:07 lfs-spike systemd[22820]: Started org.gnome.Shell@gdm.service - GNOME Shell.
+Dec 11 11:16:07 lfs-spike gnome-shell[23072]: Registering display with GDM
+Dec 11 11:16:07 lfs-spike dbus-daemon[5742]: [system] Activating via systemd: service name='net.reactivated.Fprint' unit='fprintd.service' requested by ':1.612' (uid=60580 pid=23072 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 11:16:23 lfs-spike gdm-password][24010]: gkr-pam: unable to locate daemon control file
+Dec 11 11:16:23 lfs-spike gdm-password][24010]: gkr-pam: stashed password to try later in open session
+Dec 11 11:16:23 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 18:34:55 lfs-spike systemd[22820]: launchpadlib-cache-clean.service - Clean up old files in the Launchpadlib cache skipped, unmet condition check ConditionPathExists=/run/gdm3/home/gdm-greeter/.launchpadlib/api.launchpad.net/cache
+Dec 11 18:35:38 lfs-spike gdm-password][26936]: gkr-pam: unable to locate daemon control file
+Dec 11 18:35:38 lfs-spike gdm-password][26936]: gkr-pam: stashed password to try later in open session
+Dec 11 18:35:38 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 18:41:27 lfs-spike gdm-password][27311]: gkr-pam: unable to locate daemon control file
+Dec 11 18:41:27 lfs-spike gdm-password][27311]: gkr-pam: stashed password to try later in open session
+Dec 11 18:41:27 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 18:42:44 lfs-spike gdm-password][27311]: pam_lfs(gdm-password:account): kid allowed, 1799s left
+Dec 11 18:42:44 lfs-spike gdm-password][27311]: pam_unix(gdm-password:session): session opened for user kid(uid=1001) by kid(uid=0)
+Dec 11 18:42:45 lfs-spike gdm-password][27311]: gkr-pam: unlocked login keyring
+Dec 11 18:42:47 lfs-spike gnome-shell[27689]: Registering session with GDM
+Dec 11 18:42:48 lfs-spike gnome-shell[27689]: Registering display with GDM
+Dec 11 18:42:48 lfs-spike systemd[22820]: Stopping org.gnome.Shell@gdm.service - GNOME Shell...
+Dec 11 18:42:48 lfs-spike systemd[22820]: Stopped org.gnome.Shell@gdm.service - GNOME Shell.
+Dec 11 18:42:48 lfs-spike systemd[22820]: org.gnome.Shell@gdm.service: Consumed 4min 21.327s CPU time over 7h 26min 42.147s wall clock time, 172.1M memory peak.
+Dec 11 18:42:50 lfs-spike gdm-launch-environment][22714]: pam_unix(gdm-launch-environment:session): session closed for user gdm-greeter
+Dec 11 18:42:50 lfs-spike gdm3[6068]: Gdm: Child process -22899 was already dead.
+Dec 11 18:42:57 lfs-spike systemd[1]: session-110.scope: Killing process 27311 (gdm-session-wor) with signal SIGTERM.
+Dec 11 18:42:57 lfs-spike systemd[1]: session-110.scope: Killing process 27529 (gdm-wayland-ses) with signal SIGTERM.
+Dec 11 18:42:57 lfs-spike gdm-password][27311]: pam_unix(gdm-password:session): session closed for user kid
+Dec 11 18:42:57 lfs-spike gdm3[6068]: Gdm: Freeing conversation 'gdm-password' with active job
+Dec 11 18:42:57 lfs-spike gdm-launch-environment][28823]: pam_unix(gdm-launch-environment:session): session opened for user gdm-greeter(uid=60581) by (uid=0)
+Dec 11 18:42:57 lfs-spike systemd-logind[5773]: New session 'c4' of user 'gdm-greeter' with class 'greeter' and type 'wayland'.
+Dec 11 18:42:57 lfs-spike (systemd)[28864]: pam_unix(systemd-user:session): session opened for user gdm-greeter(uid=60581) by gdm-greeter(uid=0)
+Dec 11 18:42:57 lfs-spike systemd-logind[5773]: New session '114' of user 'gdm-greeter' with class 'manager-early' and type 'unspecified'.
+Dec 11 18:42:57 lfs-spike systemd[28864]: snapd.session-agent.socket - REST API socket for snapd user session agent skipped, unmet condition check ConditionGroup=!gdm
+Dec 11 18:42:57 lfs-spike systemd[28864]: snapd.session-agent.socket - REST API socket for snapd user session agent skipped, unmet condition check ConditionGroup=!gdm
+Dec 11 18:42:58 lfs-spike systemd[1]: Started session-c4.scope - Session c4 of User gdm-greeter.
+Dec 11 18:42:58 lfs-spike systemd[28864]: Starting org.gnome.Shell@gdm.service - GNOME Shell...
+Dec 11 18:42:58 lfs-spike dbus-daemon[29011]: [session uid=60581 pid=29011 pidfd=5] Activating via systemd: service name='org.a11y.Bus' unit='at-spi-dbus-bus.service' requested by ':1.19' (uid=60581 pid=29143 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:42:58 lfs-spike at-spi-bus-launcher[29198]: dbus-daemon[29198]: Activating service name='org.a11y.atspi.Registry' requested by ':1.0' (uid=60581 pid=29143 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:42:59 lfs-spike dbus-daemon[29011]: [session uid=60581 pid=29011 pidfd=5] Activating service name='org.gnome.Shell.Screencast' requested by ':1.18' (uid=60581 pid=29143 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:42:59 lfs-spike dbus-daemon[29011]: [session uid=60581 pid=29011 pidfd=5] Activating via systemd: service name='org.freedesktop.impl.portal.PermissionStore' unit='xdg-permission-store.service' requested by ':1.18' (uid=60581 pid=29143 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:42:59 lfs-spike gnome-shell[29143]: Registering session with GDM
+Dec 11 18:42:59 lfs-spike dbus-daemon[29011]: [session uid=60581 pid=29011 pidfd=5] Activating service name='org.gnome.Shell.Notifications' requested by ':1.18' (uid=60581 pid=29143 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:42:59 lfs-spike systemd[28864]: Started org.gnome.Shell@gdm.service - GNOME Shell.
+Dec 11 18:42:59 lfs-spike gnome-shell[29143]: Registering display with GDM
+Dec 11 18:42:59 lfs-spike dbus-daemon[5742]: [system] Activating via systemd: service name='net.reactivated.Fprint' unit='fprintd.service' requested by ':1.842' (uid=60581 pid=29143 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:43:00 lfs-spike (sd-pam)[22836]: pam_unix(systemd-user:session): session closed for user gdm-greeter
+Dec 11 18:43:15 lfs-spike gdm-password][30087]: gkr-pam: unable to locate daemon control file
+Dec 11 18:43:15 lfs-spike gdm-password][30087]: gkr-pam: stashed password to try later in open session
+Dec 11 18:43:15 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 18:47:59 lfs-spike systemd[28864]: launchpadlib-cache-clean.service - Clean up old files in the Launchpadlib cache skipped, unmet condition check ConditionPathExists=/run/gdm3/home/gdm-greeter/.launchpadlib/api.launchpad.net/cache
+Dec 11 18:48:55 lfs-spike gdm-password][30534]: gkr-pam: unable to locate daemon control file
+Dec 11 18:48:55 lfs-spike gdm-password][30534]: gkr-pam: stashed password to try later in open session
+Dec 11 18:48:55 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 18:49:41 lfs-spike gdm-password][30782]: gkr-pam: unable to locate daemon control file
+Dec 11 18:49:41 lfs-spike gdm-password][30782]: gkr-pam: stashed password to try later in open session
+Dec 11 18:49:41 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 18:49:45 lfs-spike gdm-password][30782]: pam_lfs(gdm-password:account): kid asks again
+Dec 11 18:49:45 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 18:49:49 lfs-spike gdm-password][30782]: pam_lfs(gdm-password:account): kid asks again
+Dec 11 18:49:49 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 18:49:53 lfs-spike gdm-password][30782]: pam_lfs(gdm-password:account): kid asks again
+Dec 11 18:49:53 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 18:50:25 lfs-spike gdm-password][31101]: gkr-pam: unable to locate daemon control file
+Dec 11 18:50:25 lfs-spike gdm-password][31101]: gkr-pam: stashed password to try later in open session
+Dec 11 18:50:25 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 18:50:26 lfs-spike gdm-password][31101]: pam_lfs(gdm-password:account): kid allowed, 119s left
+Dec 11 18:50:26 lfs-spike gdm-password][31101]: pam_unix(gdm-password:session): session opened for user kid(uid=1001) by kid(uid=0)
+Dec 11 18:50:26 lfs-spike gdm-password][31101]: gkr-pam: unlocked login keyring
+Dec 11 18:50:30 lfs-spike gnome-shell[31464]: Registering session with GDM
+Dec 11 18:50:31 lfs-spike gnome-shell[31464]: Registering display with GDM
+Dec 11 18:50:31 lfs-spike systemd[28864]: Stopping org.gnome.Shell@gdm.service - GNOME Shell...
+Dec 11 18:50:31 lfs-spike systemd[28864]: Stopped org.gnome.Shell@gdm.service - GNOME Shell.
+Dec 11 18:50:31 lfs-spike systemd[28864]: org.gnome.Shell@gdm.service: Consumed 19.146s CPU time over 7min 32.962s wall clock time, 187.4M memory peak.
+Dec 11 18:50:33 lfs-spike gdm-launch-environment][28823]: pam_unix(gdm-launch-environment:session): session closed for user gdm-greeter
+Dec 11 18:50:33 lfs-spike gdm3[6068]: Gdm: Child process -29015 was already dead.
+Dec 11 18:52:30 lfs-spike gdm-password][33116]: gkr-pam: unlocked login keyring
+Dec 11 18:52:30 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 18:52:43 lfs-spike gdm-password][33116]: pam_lfs(gdm-password:account): kid asks again
+Dec 11 18:52:43 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 18:52:44 lfs-spike gdm-password][33116]: pam_lfs(gdm-password:account): kid allowed, 899s left
+Dec 11 18:53:01 lfs-spike systemd[1]: session-123.scope: Killing process 31101 (gdm-session-wor) with signal SIGTERM.
+Dec 11 18:53:01 lfs-spike systemd[1]: session-123.scope: Killing process 31311 (gdm-wayland-ses) with signal SIGTERM.
+Dec 11 18:53:01 lfs-spike gdm-password][31101]: pam_unix(gdm-password:session): session closed for user kid
+Dec 11 18:53:01 lfs-spike gdm3[6068]: Gdm: Freeing conversation 'gdm-password' with active job
+Dec 11 18:53:01 lfs-spike gdm-launch-environment][33598]: pam_unix(gdm-launch-environment:session): session opened for user gdm-greeter(uid=60582) by (uid=0)
+Dec 11 18:53:01 lfs-spike systemd-logind[5773]: New session 'c5' of user 'gdm-greeter' with class 'greeter' and type 'wayland'.
+Dec 11 18:53:01 lfs-spike (systemd)[33687]: pam_unix(systemd-user:session): session opened for user gdm-greeter(uid=60582) by gdm-greeter(uid=0)
+Dec 11 18:53:01 lfs-spike systemd-logind[5773]: New session '132' of user 'gdm-greeter' with class 'manager-early' and type 'unspecified'.
+Dec 11 18:53:01 lfs-spike systemd[33687]: snapd.session-agent.socket - REST API socket for snapd user session agent skipped, unmet condition check ConditionGroup=!gdm
+Dec 11 18:53:01 lfs-spike systemd[33687]: snapd.session-agent.socket - REST API socket for snapd user session agent skipped, unmet condition check ConditionGroup=!gdm
+Dec 11 18:53:01 lfs-spike systemd[1]: Started session-c5.scope - Session c5 of User gdm-greeter.
+Dec 11 18:53:01 lfs-spike ubuntu-insights[33806]: 2026/12/11 18:53:01 ERROR failed to get all sources: lstat /run/gdm3/home/gdm-greeter/.cache/ubuntu-insights: no such file or directory
+Dec 11 18:53:02 lfs-spike systemd[33687]: Starting org.gnome.Shell@gdm.service - GNOME Shell...
+Dec 11 18:53:02 lfs-spike dbus-daemon[33799]: [session uid=60582 pid=33799 pidfd=5] Activating via systemd: service name='org.a11y.Bus' unit='at-spi-dbus-bus.service' requested by ':1.19' (uid=60582 pid=33991 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:53:02 lfs-spike at-spi-bus-launcher[34045]: dbus-daemon[34045]: Activating service name='org.a11y.atspi.Registry' requested by ':1.0' (uid=60582 pid=33991 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:53:02 lfs-spike dbus-daemon[5742]: [system] Activating via systemd: service name='org.freedesktop.locale1' unit='dbus-org.freedesktop.locale1.service' requested by ':1.1083' (uid=60582 pid=33991 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:53:02 lfs-spike dbus-daemon[33799]: [session uid=60582 pid=33799 pidfd=5] Activating service name='org.gnome.Shell.Screencast' requested by ':1.18' (uid=60582 pid=33991 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:53:02 lfs-spike dbus-daemon[33799]: [session uid=60582 pid=33799 pidfd=5] Activating via systemd: service name='org.freedesktop.impl.portal.PermissionStore' unit='xdg-permission-store.service' requested by ':1.18' (uid=60582 pid=33991 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:53:02 lfs-spike gnome-shell[33991]: Registering session with GDM
+Dec 11 18:53:02 lfs-spike dbus-daemon[33799]: [session uid=60582 pid=33799 pidfd=5] Activating service name='org.gnome.Shell.Notifications' requested by ':1.18' (uid=60582 pid=33991 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:53:02 lfs-spike systemd[33687]: Started org.gnome.Shell@gdm.service - GNOME Shell.
+Dec 11 18:53:03 lfs-spike gnome-shell[33991]: Registering display with GDM
+Dec 11 18:53:03 lfs-spike dbus-daemon[5742]: [system] Activating via systemd: service name='net.reactivated.Fprint' unit='fprintd.service' requested by ':1.1083' (uid=60582 pid=33991 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:53:03 lfs-spike dbus-daemon[5742]: [system] Activating via systemd: service name='org.freedesktop.GeoClue2' unit='geoclue.service' requested by ':1.1083' (uid=60582 pid=33991 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:53:18 lfs-spike gdm-password][34935]: gkr-pam: unable to locate daemon control file
+Dec 11 18:53:18 lfs-spike gdm-password][34935]: gkr-pam: stashed password to try later in open session
+Dec 11 18:53:18 lfs-spike lfs-agent[11068]: kid is waiting for approval (gdm-password)
+Dec 11 18:53:19 lfs-spike gdm-password][34935]: pam_lfs(gdm-password:account): kid allowed, 1799s left
+Dec 11 18:53:19 lfs-spike gdm-password][34935]: pam_unix(gdm-password:session): session opened for user kid(uid=1001) by kid(uid=0)
+Dec 11 18:53:19 lfs-spike gdm-password][34935]: gkr-pam: unlocked login keyring
+Dec 11 18:53:23 lfs-spike gnome-shell[35290]: Registering session with GDM
+Dec 11 18:53:24 lfs-spike gnome-shell[35290]: Registering display with GDM
+Dec 11 18:53:24 lfs-spike systemd[33687]: Stopping org.gnome.Shell@gdm.service - GNOME Shell...
+Dec 11 18:53:24 lfs-spike systemd[33687]: Stopped org.gnome.Shell@gdm.service - GNOME Shell.
+Dec 11 18:53:24 lfs-spike systemd[33687]: org.gnome.Shell@gdm.service: Consumed 1.981s CPU time over 22.293s wall clock time, 174.8M memory peak.
+Dec 11 18:53:25 lfs-spike gdm-launch-environment][33598]: pam_unix(gdm-launch-environment:session): session closed for user gdm-greeter
+Dec 11 18:53:25 lfs-spike gdm3[6068]: Gdm: Child process -33805 was already dead.
+Dec 11 18:53:35 lfs-spike gdm-password][34935]: pam_unix(gdm-password:session): session closed for user kid
+Dec 11 18:53:35 lfs-spike systemd[1]: Stopping gdm.service - GNOME Display Manager...
+Dec 11 18:53:35 lfs-spike (sd-pam)[33715]: pam_unix(systemd-user:session): session closed for user gdm-greeter
+Dec 11 18:53:35 lfs-spike gdm3[6068]: Gdm: Freeing conversation 'gdm-password' with active job
+Dec 11 18:53:35 lfs-spike systemd[1]: gdm.service: Deactivated successfully.
+Dec 11 18:53:35 lfs-spike systemd[1]: Stopped gdm.service - GNOME Display Manager.
+Dec 11 18:53:35 lfs-spike systemd[1]: gdm.service: Consumed 1.724s CPU time over 7h 53min 44.079s wall clock time, 25.2M memory peak.
+Dec 11 18:53:46 lfs-spike systemd[1]: Starting gdm.service - GNOME Display Manager...
+Dec 11 18:53:47 lfs-spike systemd[1]: Started gdm.service - GNOME Display Manager.
+Dec 11 18:53:47 lfs-spike gdm-launch-environment][1429]: pam_unix(gdm-launch-environment:session): session opened for user gdm-greeter(uid=60578) by (uid=0)
+Dec 11 18:53:47 lfs-spike systemd-logind[1100]: New session 'c1' of user 'gdm-greeter' with class 'greeter' and type 'wayland'.
+Dec 11 18:53:47 lfs-spike (systemd)[1439]: pam_unix(systemd-user:session): session opened for user gdm-greeter(uid=60578) by gdm-greeter(uid=0)
+Dec 11 18:53:47 lfs-spike systemd-logind[1100]: New session '1' of user 'gdm-greeter' with class 'manager-early' and type 'unspecified'.
+Dec 11 18:53:47 lfs-spike systemd[1439]: snapd.session-agent.socket - REST API socket for snapd user session agent skipped, unmet condition check ConditionGroup=!gdm
+Dec 11 18:53:47 lfs-spike systemd[1]: Started session-c1.scope - Session c1 of User gdm-greeter.
+Dec 11 18:53:47 lfs-spike systemd[1439]: Starting org.gnome.Shell@gdm.service - GNOME Shell...
+Dec 11 18:53:47 lfs-spike dbus-daemon[1475]: [session uid=60578 pid=1475 pidfd=5] Activating via systemd: service name='org.a11y.Bus' unit='at-spi-dbus-bus.service' requested by ':1.19' (uid=60578 pid=1581 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:53:48 lfs-spike at-spi-bus-launcher[1616]: dbus-daemon[1616]: Activating service name='org.a11y.atspi.Registry' requested by ':1.0' (uid=60578 pid=1581 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:53:48 lfs-spike dbus-daemon[1071]: [system] Activating via systemd: service name='org.freedesktop.ColorManager' unit='colord.service' requested by ':1.38' (uid=60578 pid=1581 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:53:48 lfs-spike dbus-daemon[1071]: [system] Activating via systemd: service name='org.freedesktop.locale1' unit='dbus-org.freedesktop.locale1.service' requested by ':1.38' (uid=60578 pid=1581 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:53:48 lfs-spike dbus-daemon[1475]: [session uid=60578 pid=1475 pidfd=5] Activating service name='org.gnome.Shell.Screencast' requested by ':1.17' (uid=60578 pid=1581 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:53:48 lfs-spike dbus-daemon[1475]: [session uid=60578 pid=1475 pidfd=5] Activating via systemd: service name='org.freedesktop.impl.portal.PermissionStore' unit='xdg-permission-store.service' requested by ':1.17' (uid=60578 pid=1581 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:53:48 lfs-spike dbus-daemon[1071]: [system] Activating via systemd: service name='org.freedesktop.UPower' unit='upower.service' requested by ':1.38' (uid=60578 pid=1581 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:53:48 lfs-spike gnome-shell[1581]: Registering session with GDM
+Dec 11 18:53:48 lfs-spike dbus-daemon[1475]: [session uid=60578 pid=1475 pidfd=5] Activating service name='org.gnome.Shell.Notifications' requested by ':1.17' (uid=60578 pid=1581 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:53:48 lfs-spike systemd[1439]: Started org.gnome.Shell@gdm.service - GNOME Shell.
+Dec 11 18:53:48 lfs-spike gnome-shell[1581]: Registering display with GDM
+Dec 11 18:53:48 lfs-spike dbus-daemon[1071]: [system] Activating via systemd: service name='net.reactivated.Fprint' unit='fprintd.service' requested by ':1.38' (uid=60578 pid=1581 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:53:48 lfs-spike dbus-daemon[1071]: [system] Activating via systemd: service name='org.freedesktop.GeoClue2' unit='geoclue.service' requested by ':1.38' (uid=60578 pid=1581 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:56:01 lfs-spike gdm-password][2666]: gkr-pam: unable to locate daemon control file
+Dec 11 18:56:01 lfs-spike gdm-password][2666]: gkr-pam: stashed password to try later in open session
+Dec 11 18:56:01 lfs-spike gdm-password][2666]: pam_lfs(gdm-password:account): kid allowed, 1638s left
+Dec 11 18:56:01 lfs-spike gdm-password][2666]: pam_unix(gdm-password:session): session opened for user kid(uid=1001) by kid(uid=0)
+Dec 11 18:56:01 lfs-spike gdm-password][2666]: gkr-pam: unlocked login keyring
+Dec 11 18:56:02 lfs-spike gnome-shell[2976]: Registering session with GDM
+Dec 11 18:56:02 lfs-spike gnome-shell[2976]: Registering display with GDM
+Dec 11 18:56:02 lfs-spike systemd[1439]: Stopping org.gnome.Shell@gdm.service - GNOME Shell...
+Dec 11 18:56:03 lfs-spike systemd[1439]: Stopped org.gnome.Shell@gdm.service - GNOME Shell.
+Dec 11 18:56:03 lfs-spike systemd[1439]: org.gnome.Shell@gdm.service: Consumed 2.071s CPU time over 2min 15.507s wall clock time, 465.3M memory peak.
+Dec 11 18:56:04 lfs-spike gdm-launch-environment][1429]: pam_unix(gdm-launch-environment:session): session closed for user gdm-greeter
+Dec 11 18:56:04 lfs-spike gdm3[1413]: Gdm: Child process -1478 was already dead.
+Dec 11 18:56:14 lfs-spike (sd-pam)[1447]: pam_unix(systemd-user:session): session closed for user gdm-greeter
+Dec 11 18:56:22 lfs-spike systemd[1]: session-7.scope: Killing process 2666 (gdm-session-wor) with signal SIGTERM.
+Dec 11 18:56:22 lfs-spike systemd[1]: session-7.scope: Killing process 2816 (gdm-wayland-ses) with signal SIGTERM.
+Dec 11 18:56:22 lfs-spike gdm-password][2666]: pam_unix(gdm-password:session): session closed for user kid
+Dec 11 18:56:22 lfs-spike gdm3[1413]: Gdm: Freeing conversation 'gdm-password' with active job
+Dec 11 18:56:22 lfs-spike gdm-launch-environment][4210]: pam_unix(gdm-launch-environment:session): session opened for user gdm-greeter(uid=60579) by (uid=0)
+Dec 11 18:56:22 lfs-spike systemd-logind[1100]: New session 'c2' of user 'gdm-greeter' with class 'greeter' and type 'wayland'.
+Dec 11 18:56:22 lfs-spike (systemd)[4288]: pam_unix(systemd-user:session): session opened for user gdm-greeter(uid=60579) by gdm-greeter(uid=0)
+Dec 11 18:56:22 lfs-spike systemd-logind[1100]: New session '12' of user 'gdm-greeter' with class 'manager-early' and type 'unspecified'.
+Dec 11 18:56:22 lfs-spike systemd[4288]: snapd.session-agent.socket - REST API socket for snapd user session agent skipped, unmet condition check ConditionGroup=!gdm
+Dec 11 18:56:22 lfs-spike systemd[1]: Started session-c2.scope - Session c2 of User gdm-greeter.
+Dec 11 18:56:23 lfs-spike systemd[4288]: Starting org.gnome.Shell@gdm.service - GNOME Shell...
+Dec 11 18:56:23 lfs-spike dbus-daemon[4397]: [session uid=60579 pid=4397 pidfd=5] Activating via systemd: service name='org.a11y.Bus' unit='at-spi-dbus-bus.service' requested by ':1.19' (uid=60579 pid=4556 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:56:23 lfs-spike at-spi-bus-launcher[4587]: dbus-daemon[4587]: Activating service name='org.a11y.atspi.Registry' requested by ':1.0' (uid=60579 pid=4556 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:56:23 lfs-spike dbus-daemon[4397]: [session uid=60579 pid=4397 pidfd=5] Activating service name='org.gnome.Shell.Screencast' requested by ':1.18' (uid=60579 pid=4556 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:56:23 lfs-spike dbus-daemon[4397]: [session uid=60579 pid=4397 pidfd=5] Activating via systemd: service name='org.freedesktop.impl.portal.PermissionStore' unit='xdg-permission-store.service' requested by ':1.18' (uid=60579 pid=4556 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:56:23 lfs-spike gnome-shell[4556]: Registering session with GDM
+Dec 11 18:56:23 lfs-spike dbus-daemon[4397]: [session uid=60579 pid=4397 pidfd=5] Activating service name='org.gnome.Shell.Notifications' requested by ':1.18' (uid=60579 pid=4556 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:56:23 lfs-spike systemd[4288]: Started org.gnome.Shell@gdm.service - GNOME Shell.
+Dec 11 18:56:24 lfs-spike gnome-shell[4556]: Registering display with GDM
+Dec 11 18:56:24 lfs-spike dbus-daemon[1071]: [system] Activating via systemd: service name='net.reactivated.Fprint' unit='fprintd.service' requested by ':1.178' (uid=60579 pid=4556 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 18:56:39 lfs-spike gdm-password][5425]: gkr-pam: unable to locate daemon control file
+Dec 11 18:56:39 lfs-spike gdm-password][5425]: gkr-pam: stashed password to try later in open session
+Dec 11 18:56:39 lfs-spike lfs-agent[1297]: kid is waiting for approval (gdm-password)
+Dec 11 18:56:40 lfs-spike gdm-password][5425]: pam_lfs(gdm-password:account): kid allowed, 119s left
+Dec 11 18:56:40 lfs-spike gdm-password][5425]: pam_unix(gdm-password:session): session opened for user kid(uid=1001) by kid(uid=0)
+Dec 11 18:56:40 lfs-spike gdm-password][5425]: gkr-pam: unlocked login keyring
+Dec 11 18:56:44 lfs-spike gnome-shell[5794]: Registering session with GDM
+Dec 11 18:56:45 lfs-spike gnome-shell[5794]: Registering display with GDM
+Dec 11 18:56:45 lfs-spike systemd[4288]: Stopping org.gnome.Shell@gdm.service - GNOME Shell...
+Dec 11 18:56:45 lfs-spike systemd[4288]: Stopped org.gnome.Shell@gdm.service - GNOME Shell.
+Dec 11 18:56:45 lfs-spike systemd[4288]: org.gnome.Shell@gdm.service: Consumed 1.983s CPU time over 22.201s wall clock time, 173.3M memory peak.
+Dec 11 18:56:46 lfs-spike gdm-launch-environment][4210]: pam_unix(gdm-launch-environment:session): session closed for user gdm-greeter
+Dec 11 18:56:46 lfs-spike gdm3[1413]: Gdm: Child process -4404 was already dead.
+Dec 11 18:56:56 lfs-spike (sd-pam)[4318]: pam_unix(systemd-user:session): session closed for user gdm-greeter
+Dec 11 19:01:23 lfs-spike systemd[1]: session-15.scope: Killing process 5425 (gdm-session-wor) with signal SIGTERM.
+Dec 11 19:01:23 lfs-spike systemd[1]: session-15.scope: Killing process 5636 (gdm-wayland-ses) with signal SIGTERM.
+Dec 11 19:01:23 lfs-spike gdm-password][5425]: pam_unix(gdm-password:session): session closed for user kid
+Dec 11 19:01:23 lfs-spike gdm3[1413]: Gdm: Freeing conversation 'gdm-password' with active job
+Dec 11 19:01:23 lfs-spike gdm-launch-environment][9546]: pam_unix(gdm-launch-environment:session): session opened for user gdm-greeter(uid=60580) by (uid=0)
+Dec 11 19:01:23 lfs-spike systemd-logind[1100]: New session 'c3' of user 'gdm-greeter' with class 'greeter' and type 'wayland'.
+Dec 11 19:01:23 lfs-spike (systemd)[9623]: pam_unix(systemd-user:session): session opened for user gdm-greeter(uid=60580) by gdm-greeter(uid=0)
+Dec 11 19:01:23 lfs-spike systemd-logind[1100]: New session '59' of user 'gdm-greeter' with class 'manager-early' and type 'unspecified'.
+Dec 11 19:01:23 lfs-spike systemd[9623]: snapd.session-agent.socket - REST API socket for snapd user session agent skipped, unmet condition check ConditionGroup=!gdm
+Dec 11 19:01:23 lfs-spike systemd[9623]: snapd.session-agent.socket - REST API socket for snapd user session agent skipped, unmet condition check ConditionGroup=!gdm
+Dec 11 19:01:23 lfs-spike systemd[1]: Started session-c3.scope - Session c3 of User gdm-greeter.
+Dec 11 19:01:23 lfs-spike systemd[9623]: Starting org.gnome.Shell@gdm.service - GNOME Shell...
+Dec 11 19:01:24 lfs-spike dbus-daemon[9717]: [session uid=60580 pid=9717 pidfd=5] Activating via systemd: service name='org.a11y.Bus' unit='at-spi-dbus-bus.service' requested by ':1.19' (uid=60580 pid=9945 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 19:01:24 lfs-spike at-spi-bus-launcher[9999]: dbus-daemon[9999]: Activating service name='org.a11y.atspi.Registry' requested by ':1.0' (uid=60580 pid=9945 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 19:01:24 lfs-spike dbus-daemon[1071]: [system] Activating via systemd: service name='org.freedesktop.locale1' unit='dbus-org.freedesktop.locale1.service' requested by ':1.427' (uid=60580 pid=9945 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 19:01:24 lfs-spike dbus-daemon[9717]: [session uid=60580 pid=9717 pidfd=5] Activating service name='org.gnome.Shell.Screencast' requested by ':1.18' (uid=60580 pid=9945 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 19:01:24 lfs-spike dbus-daemon[9717]: [session uid=60580 pid=9717 pidfd=5] Activating via systemd: service name='org.freedesktop.impl.portal.PermissionStore' unit='xdg-permission-store.service' requested by ':1.18' (uid=60580 pid=9945 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 19:01:24 lfs-spike gnome-shell[9945]: Registering session with GDM
+Dec 11 19:01:24 lfs-spike dbus-daemon[9717]: [session uid=60580 pid=9717 pidfd=5] Activating service name='org.gnome.Shell.Notifications' requested by ':1.18' (uid=60580 pid=9945 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 19:01:24 lfs-spike systemd[9623]: Started org.gnome.Shell@gdm.service - GNOME Shell.
+Dec 11 19:01:24 lfs-spike gnome-shell[9945]: Registering display with GDM
+Dec 11 19:01:24 lfs-spike dbus-daemon[1071]: [system] Activating via systemd: service name='net.reactivated.Fprint' unit='fprintd.service' requested by ':1.427' (uid=60580 pid=9945 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 19:01:25 lfs-spike dbus-daemon[1071]: [system] Activating via systemd: service name='org.freedesktop.GeoClue2' unit='geoclue.service' requested by ':1.427' (uid=60580 pid=9945 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 19:01:44 lfs-spike gdm-password][10777]: gkr-pam: unable to locate daemon control file
+Dec 11 19:01:44 lfs-spike gdm-password][10777]: gkr-pam: stashed password to try later in open session
+Dec 11 19:01:44 lfs-spike lfs-agent[7284]: kid is waiting for approval (gdm-password)
+Dec 11 19:01:50 lfs-spike gdm-password][10777]: pam_lfs(gdm-password:account): kid allowed, 899s left
+Dec 11 19:01:50 lfs-spike gdm-password][10777]: pam_unix(gdm-password:session): session opened for user kid(uid=1001) by kid(uid=0)
+Dec 11 19:01:51 lfs-spike gdm-password][10777]: gkr-pam: unlocked login keyring
+Dec 11 19:01:53 lfs-spike gnome-shell[11367]: Registering session with GDM
+Dec 11 19:01:54 lfs-spike gnome-shell[11367]: Registering display with GDM
+Dec 11 19:01:54 lfs-spike systemd[9623]: Stopping org.gnome.Shell@gdm.service - GNOME Shell...
+Dec 11 19:01:54 lfs-spike systemd[9623]: Stopped org.gnome.Shell@gdm.service - GNOME Shell.
+Dec 11 19:01:54 lfs-spike systemd[9623]: org.gnome.Shell@gdm.service: Consumed 2.426s CPU time over 30.405s wall clock time, 171.8M memory peak.
+Dec 11 19:01:56 lfs-spike gdm-launch-environment][9546]: pam_unix(gdm-launch-environment:session): session closed for user gdm-greeter
+Dec 11 19:01:56 lfs-spike gdm3[1413]: Gdm: Child process -9720 was already dead.
+Dec 11 19:02:06 lfs-spike (sd-pam)[9641]: pam_unix(systemd-user:session): session closed for user gdm-greeter
+Dec 11 19:03:51 lfs-spike systemd[1]: session-65.scope: Killing process 10777 (gdm-session-wor) with signal SIGTERM.
+Dec 11 19:03:51 lfs-spike systemd[1]: session-65.scope: Killing process 11211 (gdm-wayland-ses) with signal SIGTERM.
+Dec 11 19:03:51 lfs-spike gdm-password][10777]: pam_unix(gdm-password:session): session closed for user kid
+Dec 11 19:03:51 lfs-spike gdm3[1413]: Gdm: Freeing conversation 'gdm-password' with active job
+Dec 11 19:03:51 lfs-spike gdm-launch-environment][13667]: pam_unix(gdm-launch-environment:session): session opened for user gdm-greeter(uid=60581) by (uid=0)
+Dec 11 19:03:52 lfs-spike systemd-logind[1100]: New session 'c4' of user 'gdm-greeter' with class 'greeter' and type 'wayland'.
+Dec 11 19:03:52 lfs-spike (systemd)[13777]: pam_unix(systemd-user:session): session opened for user gdm-greeter(uid=60581) by gdm-greeter(uid=0)
+Dec 11 19:03:52 lfs-spike systemd-logind[1100]: New session '80' of user 'gdm-greeter' with class 'manager-early' and type 'unspecified'.
+Dec 11 19:03:52 lfs-spike systemd[13777]: snapd.session-agent.socket - REST API socket for snapd user session agent skipped, unmet condition check ConditionGroup=!gdm
+Dec 11 19:03:52 lfs-spike systemd[13777]: snapd.session-agent.socket - REST API socket for snapd user session agent skipped, unmet condition check ConditionGroup=!gdm
+Dec 11 19:03:52 lfs-spike systemd[1]: Started session-c4.scope - Session c4 of User gdm-greeter.
+Dec 11 19:03:52 lfs-spike systemd[13777]: Starting org.gnome.Shell@gdm.service - GNOME Shell...
+Dec 11 19:03:52 lfs-spike dbus-daemon[13872]: [session uid=60581 pid=13872 pidfd=5] Activating via systemd: service name='org.a11y.Bus' unit='at-spi-dbus-bus.service' requested by ':1.19' (uid=60581 pid=14058 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 19:03:53 lfs-spike at-spi-bus-launcher[14114]: dbus-daemon[14114]: Activating service name='org.a11y.atspi.Registry' requested by ':1.0' (uid=60581 pid=14058 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 19:03:53 lfs-spike dbus-daemon[1071]: [system] Activating via systemd: service name='org.freedesktop.locale1' unit='dbus-org.freedesktop.locale1.service' requested by ':1.591' (uid=60581 pid=14058 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 19:03:53 lfs-spike dbus-daemon[13872]: [session uid=60581 pid=13872 pidfd=5] Activating service name='org.gnome.Shell.Screencast' requested by ':1.18' (uid=60581 pid=14058 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 19:03:53 lfs-spike dbus-daemon[13872]: [session uid=60581 pid=13872 pidfd=5] Activating via systemd: service name='org.freedesktop.impl.portal.PermissionStore' unit='xdg-permission-store.service' requested by ':1.18' (uid=60581 pid=14058 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 19:03:53 lfs-spike gnome-shell[14058]: Registering session with GDM
+Dec 11 19:03:53 lfs-spike dbus-daemon[13872]: [session uid=60581 pid=13872 pidfd=5] Activating service name='org.gnome.Shell.Notifications' requested by ':1.18' (uid=60581 pid=14058 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 19:03:53 lfs-spike systemd[13777]: Started org.gnome.Shell@gdm.service - GNOME Shell.
+Dec 11 19:03:53 lfs-spike gnome-shell[14058]: Registering display with GDM
+Dec 11 19:03:53 lfs-spike dbus-daemon[1071]: [system] Activating via systemd: service name='net.reactivated.Fprint' unit='fprintd.service' requested by ':1.591' (uid=60581 pid=14058 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 19:03:53 lfs-spike dbus-daemon[1071]: [system] Activating via systemd: service name='org.freedesktop.GeoClue2' unit='geoclue.service' requested by ':1.591' (uid=60581 pid=14058 comm="/usr/bin/gnome-shell --mode=gdm" label="unconfined")
+Dec 11 19:03:55 lfs-spike systemd[1]: Started getty@tty3.service - Getty on tty3.
+Dec 11 19:04:02 lfs-spike login[14768]: Permission denied
+Dec 11 19:04:07 lfs-spike systemd[1]: getty@tty3.service: Deactivated successfully.
+Dec 11 19:04:07 lfs-spike systemd[1]: getty@tty3.service: Scheduled restart job, restart counter is at 1.
+Dec 11 19:04:07 lfs-spike systemd[1]: Started getty@tty3.service - Getty on tty3.
+Dec 11 19:04:23 lfs-spike gdm-password][15075]: gkr-pam: unable to locate daemon control file
+Dec 11 19:04:23 lfs-spike gdm-password][15075]: gkr-pam: stashed password to try later in open session
+Dec 11 19:04:23 lfs-spike gdm-password][15075]: pam_unix(gdm-password:session): session opened for user parent(uid=1000) by parent(uid=0)
+Dec 11 19:04:24 lfs-spike gdm-password][15075]: gkr-pam: unlocked login keyring
+Dec 11 19:04:24 lfs-spike gnome-shell[15473]: Registering session with GDM
+Dec 11 19:04:25 lfs-spike gnome-shell[15473]: Registering display with GDM
+Dec 11 19:04:25 lfs-spike systemd[13777]: Stopping org.gnome.Shell@gdm.service - GNOME Shell...
+Dec 11 19:04:25 lfs-spike systemd[13777]: Stopped org.gnome.Shell@gdm.service - GNOME Shell.
+Dec 11 19:04:25 lfs-spike systemd[13777]: org.gnome.Shell@gdm.service: Consumed 2.093s CPU time over 33.013s wall clock time, 178.3M memory peak.
+Dec 11 19:04:26 lfs-spike gdm-launch-environment][13667]: pam_unix(gdm-launch-environment:session): session closed for user gdm-greeter
+Dec 11 19:04:27 lfs-spike gdm3[1413]: Gdm: Child process -13877 was already dead.
+Dec 11 19:04:37 lfs-spike (sd-pam)[13791]: pam_unix(systemd-user:session): session closed for user gdm-greeter

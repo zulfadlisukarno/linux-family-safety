@@ -53,9 +53,10 @@ pub fn session_token(headers: &HeaderMap) -> Option<String> {
 }
 
 pub fn session_cookie(token: &str) -> String {
-    // Part 2 adds HTTPS; then the cookie also gets `Secure`.
+    // `Secure`: the hub also serves plain HTTP (port 8080, for the certificate),
+    // and browsers don't keep cookies apart by port.
     format!(
-        "{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={}",
+        "{COOKIE}={token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={}",
         db::SESSION_SECS
     )
 }

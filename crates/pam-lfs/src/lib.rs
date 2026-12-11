@@ -13,7 +13,7 @@
 //! | `socket=PATH`       | `/run/lfs/agent.sock`  | agent socket                                   |
 //! | `group=NAME`        | `lfs-children`         | members of this group are managed children     |
 //! | `timeout=SECONDS`   | `270`                  | give up waiting for a parent after this long   |
-//! | `refresh=SECONDS`   | `30`                   | repeat the "still waiting" message this often  |
+//! | `refresh=SECONDS`   | `15`                   | repeat the "still waiting" message this often  |
 //! | `ask_again=N`       | `0`                    | after "not now" or no answer, offer to ask again up to N times |
 //! | `fail_open`         | off                    | let children in if the agent is not running    |
 //! | `debug`             | off                    | extra messages in the system log               |
@@ -50,7 +50,9 @@ impl Default for Config {
             // The GNOME login screen gives up after 5 minutes (the greeter's idle
             // delay), so stop first and tell the child why.
             timeout: Duration::from_secs(270),
-            refresh: Duration::from_secs(30),
+            // A woken GNOME login screen blanks again after 30 s of no input,
+            // so refresh often enough that what the child sees on waking is current.
+            refresh: Duration::from_secs(15),
             ask_again: 0,
             fail_open: false,
             debug: false,
@@ -157,10 +159,30 @@ pub fn gate(cfg: &Config, login: &LoginInfo, is_child: io::Result<bool>, ui: &dy
                 }
                 ui.log(&format!("{} asks again", login.user));
             }
+            Step::AskAgain if cfg.ask_again > 0 => {
+                // No asks left. Failing now would make GDM cover our message
+                // with "Sorry, password authentication didn't work", so stay
+                // at a question until the child goes back (Escape) or the
+                // login screen gives up by itself.
+                ui.log(&format!("{} has no asks left", login.user));
+                for _ in 0..HOLD_PROMPTS {
+                    if !ui.prompt(GO_BACK_PROMPT) {
+                        break;
+                    }
+                }
+                return Outcome::Deny;
+            }
             Step::AskAgain | Step::Deny => return Outcome::Deny,
         }
     }
 }
+
+/// Shown when the child has used up `ask_again`.
+pub const GO_BACK_PROMPT: &str = "Ask again later. Press Escape to go back";
+
+/// Pressing Enter at the last question just asks it again, up to this many
+/// times, in case a client answers questions by itself.
+const HOLD_PROMPTS: u32 = 50;
 
 const NO_ANSWER: &str = "No answer from a parent yet. Try again later.";
 
@@ -449,7 +471,7 @@ mod tests {
         let (c, unknown) = Config::from_args(&args);
         assert_eq!(c.socket, "/tmp/s");
         assert_eq!(c.timeout, Duration::from_secs(5));
-        assert_eq!(c.refresh, Duration::from_secs(30), "refresh=0 is rejected");
+        assert_eq!(c.refresh, Duration::from_secs(15), "refresh=0 is rejected");
         assert!(c.fail_open && c.debug);
         assert_eq!(c.ask_again, 2);
         assert_eq!(unknown, vec!["refresh=0", "bogus"]);
@@ -593,14 +615,20 @@ mod tests {
         cfg.ask_again = 1;
         let ui = Rec(RefCell::default(), 5.into());
         assert_eq!(gate(&cfg, &login(), Ok(true), &ui), Outcome::Deny);
+        let msgs = ui.0.borrow();
+        let prompts: Vec<_> = msgs.iter().filter(|m| m.starts_with("prompt")).collect();
         assert_eq!(
-            ui.0.borrow()
-                .iter()
-                .filter(|m| m.starts_with("prompt"))
-                .count(),
-            1,
+            prompts[0], "prompt: Press Enter to ask again",
             "only ask_again=1 extra request"
         );
+        assert!(
+            prompts[1..]
+                .iter()
+                .all(|p| *p == "prompt: Ask again later. Press Escape to go back"),
+            "then hold at a question that only goes back: {prompts:?}"
+        );
+        assert_eq!(prompts.len(), 6, "1 ask, 4 Enters held, then Escape");
+        drop(msgs);
 
         let (_d, mut cfg) = fake_agent_calls(vec![not_now()], Duration::ZERO);
         cfg.ask_again = 3;

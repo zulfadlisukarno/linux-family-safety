@@ -448,6 +448,8 @@ pub fn run(opts: Options) -> io::Result<()> {
         for act in actions {
             match &act {
                 Action::Warn { user, secs_left } => enforce::warn(user, *secs_left),
+                Action::MoreTime { user, secs_left } => enforce::more_time(user, *secs_left),
+                Action::Ended { user } => enforce::ended(user),
                 Action::Lock { user } => enforce::lock(user),
                 Action::Terminate { user } => enforce::terminate(user),
             }

@@ -1,0 +1,51 @@
+hub stopped 19:01:36
+enter at 03:01:44.026
+03:01:45 /tmp/claude-1000/s/351994002383/scratchpad/shots/13a-1.png
+03:01:47 /tmp/claude-1000/s/351994002383/scratchpad/shots/13a-2.png
+03:01:48 /tmp/claude-1000/s/351994002383/scratchpad/shots/13a-3.png
+03:01:50 /tmp/claude-1000/s/351994002383/scratchpad/shots/13a-4.png
+Waiting for a parent:
+  kid              via gdm-password   waiting 6s
+Time left:
+  (none)
+approved rc=0 19:01:50.765
+03:02:03 /tmp/claude-1000/s/351994002383/scratchpad/shots/13b-desktop.png
+03:02:05 /tmp/claude-1000/s/351994002383/scratchpad/shots/13c-menu.png
+03:02:16 /tmp/claude-1000/s/351994002383/scratchpad/shots/13d-submenu.png
+asked 03:02:17.247
+Waiting for a parent:
+  kid              via asks +15 min   waiting 6s
+Time left:
+  kid              14m 26s
+15 minutes left
+Asked for 15 minutes more. Waiting for a parent…
+(uint32 1, (0, @a{sv} {}, [<(8, {'enabled': <false>, 'label': <'15 minutes left'>}, @av [])>, <(9, {'enabled': <false>, 'label': <'Asked for 15 minutes more. Waiting for a parent…'>}, @av [])>, <(10, @a{sv} {}, @av [])>, <(11, {'enabled': <false>, 'label': <'Ask for more time'>}, [<(12, {'label': <'15 minutes'>}, @av [])>, <(13, {'label': <'30 minutes'>}, @av [])>, <(14, {'label': <'1 hour'>}, @av [])>])>]))
+approved rc=0 19:02:24.349
+Waiting for a parent:
+  (none)
+Time left:
+  kid              29m 17s
+30 minutes left
+A parent gave you more time.
+hub started 19:02:33
+[hub 03:02:58]
+ Waiting for you 
+ Nobody is waiting. 
+ Time left 
+ Nobody is using time right now. 
+Waiting for a parent:
+  (none)
+Time left:
+  kid              28m 51s
+Dec 11 19:00:02.223640 lfs-spike systemd[1]: Started lfs-agent.service - Linux Family Safety agent.
+Dec 11 19:00:02.233911 lfs-spike lfs-agent[7284]: connected to hub 192.168.122.59:8443 as "Study PC"
+Dec 11 19:00:02.234493 lfs-spike lfs-agent[7284]: lfs-agent listening on /run/lfs/agent.sock (children: group lfs-children)
+Dec 11 19:00:22.249476 lfs-spike lfs-agent[7284]: kid is logged in without time
+Dec 11 19:00:22.258727 lfs-spike lfs-agent[7284]: time is up for kid: locking
+Dec 11 19:01:23.253662 lfs-spike lfs-agent[7284]: grace period over for kid: logging out
+Dec 11 19:01:42.337565 lfs-spike lfs-agent[7284]: hub unreachable (sync): Connection refused (os error 111)
+Dec 11 19:01:44.085590 lfs-spike lfs-agent[7284]: kid is waiting for approval (gdm-password)
+Dec 11 19:01:50.761851 lfs-spike lfs-agent[7284]: approved kid: 15 min, 900s left
+Dec 11 19:02:17.257152 lfs-spike lfs-agent[7284]: asking the hub for kid: Connection refused (os error 111)
+Dec 11 19:02:24.346731 lfs-spike lfs-agent[7284]: approved kid: 15 min, 1766s left
+Dec 11 19:02:42.351079 lfs-spike lfs-agent[7284]: hub reachable again

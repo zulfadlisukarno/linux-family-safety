@@ -1,0 +1,17 @@
+### wrong code, no --hub
+Looking for the Family Safety hub on your network…
+  1. Family Safety on lfs-hub ([fe80::5054:ff:fe8d:4bd0]:8443)
+  2. Family Safety on lfs-hub (192.168.122.59:8443)
+Which one? lfs-agent: no such hub
+
+real	0m8.007s
+user	0m0.002s
+sys	0m0.011s
+rc=1
+### right code, no --hub
+Looking for the Family Safety hub on your network…
+Found Family Safety on lfs-hub (192.168.122.59:8443)
+The hub's fingerprint is 82F7 3A2E 7492. It should match the one on the hub's Computers page.
+Pairing code from the hub's Computers page: Paired as "Study PC" with the hub at 192.168.122.59:8443.
+The Family Safety agent picks this up within a few seconds.
+rc=0

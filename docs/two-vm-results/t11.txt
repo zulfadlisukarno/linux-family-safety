@@ -1,0 +1,47 @@
+02:53:01.313 POST /children/1/end -> 303 https://192.168.122.59:8443/
+ Time left 
+ Nobody is using time right now. 
+Time left:
+  (none)
+enter at 02:53:18.822
+02:53:19.274 POST /requests/20/approve -> 303 https://192.168.122.59:8443/
+Waiting for a parent:
+  (none)
+Time left:
+  kid              29m 44s
+30 minutes left
+700 root /var/lib/lfs-agent
+600 root /var/lib/lfs-agent/grants.json
+[
+  {
+    "user": "kid",
+    "until": 1797016999,
+    "from_hub": true
+  }
+]
+Fri Dec 11 18:53:34 UTC 2026
+reboot at 02:53:34
+back at 02:53:55
+ 18:53:55 up 0 min,  1 user,  load average: 1.84, 0.41, 0.13
+active
+active
+02:55:55 /tmp/claude-1000/s/351994002383/scratchpad/shots/11a-greeter.png
+Waiting for a parent:
+  (none)
+Time left:
+  kid              27m 23s
+since approval: 157s
+enter at 02:56:01.222
+[hub 02:56:04]
+ Waiting for you 
+ Nobody is waiting. 
+ Time left 
+02:56:12 /tmp/claude-1000/s/351994002383/scratchpad/shots/11b-in.png
+Dec 11 18:53:46.836310 lfs-spike systemd[1]: Started lfs-agent.service - Linux Family Safety agent.
+Dec 11 18:53:46.852266 lfs-spike lfs-agent[1297]: connected to hub 192.168.122.59:8443 as "Study PC"
+Dec 11 18:53:46.852492 lfs-spike lfs-agent[1297]: restored time for 1 of 1 saved grant(s)
+Dec 11 18:53:46.852729 lfs-spike lfs-agent[1297]: lfs-agent listening on /run/lfs/agent.sock (children: group lfs-children)
+Dec 11 18:56:01.283298 lfs-spike gdm-password][2666]: pam_lfs(gdm-password:account): kid allowed, 1638s left
+600 root /var/lib/lfs-agent/grants.json
+28 minutes left
+since approval: 173s

@@ -54,19 +54,21 @@ impl ksni::Tray for TimeTray {
             ..Default::default()
         }
         .into()];
-        for line in [text::ask_line(self.ask), self.problem.clone()]
-            .into_iter()
-            .flatten()
-        {
-            items.push(
-                StandardItem {
-                    label: line,
-                    enabled: false,
-                    ..Default::default()
-                }
-                .into(),
-            );
-        }
+        // Always the same items, only their labels change: GNOME's AppIndicator
+        // support doesn't reliably redraw a menu whose items come and go.
+        let status = self
+            .problem
+            .clone()
+            .or_else(|| text::ask_line(self.ask))
+            .unwrap_or_else(|| "Need more? Ask a parent below.".into());
+        items.push(
+            StandardItem {
+                label: status,
+                enabled: false,
+                ..Default::default()
+            }
+            .into(),
+        );
         items.push(MenuItem::Separator);
         let waiting = matches!(self.ask, AskStatus::Waiting { .. });
         items.push(

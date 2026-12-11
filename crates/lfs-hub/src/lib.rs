@@ -98,6 +98,9 @@ fn write_private(path: &std::path::Path, contents: &str) -> std::io::Result<()> 
 /// The plain-HTTP site on port 8080: lets parents download the CA
 /// certificate before their browser trusts the hub, and sends everything
 /// else to HTTPS.
+///
+/// `/ca.crt` is DER, which phones want; `/ca.pem` is the same certificate for
+/// tools such as `curl --cacert`.
 pub fn http_app(state: AppState, https_port: u16) -> Router {
     use axum::extract::Request;
     use axum::http::header;
@@ -117,6 +120,17 @@ pub fn http_app(state: AppState, https_port: u16) -> Router {
                             ),
                         ],
                         st.ca_der.as_ref().clone(),
+                    )
+                },
+            ),
+        )
+        .route(
+            "/ca.pem",
+            get(
+                |axum::extract::State(st): axum::extract::State<AppState>| async move {
+                    (
+                        [(header::CONTENT_TYPE, "application/x-pem-file")],
+                        ca_pem(&st.ca_der),
                     )
                 },
             ),
@@ -167,4 +181,16 @@ pub async fn housekeeping(state: AppState) {
             Err(e) => tracing::warn!("housekeeping: {e}"),
         }
     }
+}
+
+/// The CA certificate in PEM form.
+pub fn ca_pem(der: &[u8]) -> String {
+    let b = lfs_net::b64(der);
+    let mut out = String::from("-----BEGIN CERTIFICATE-----\n");
+    for chunk in b.as_bytes().chunks(64) {
+        out.push_str(std::str::from_utf8(chunk).expect("base64 is ASCII"));
+        out.push('\n');
+    }
+    out.push_str("-----END CERTIFICATE-----\n");
+    out
 }

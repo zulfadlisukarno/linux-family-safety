@@ -1,0 +1,29 @@
+02:56:22.229 POST /children/1/end -> 303 https://192.168.122.59:8443/
+ Time left 
+ Nobody is using time right now. 
+Time left:
+  (none)
+enter at 02:56:39.678
+02:56:40.131 POST /requests/21/approve -> 303 https://192.168.122.59:8443/
+stopped 18:56:40.367
+03:00:01 /tmp/claude-1000/s/351994002383/scratchpad/shots/12a-before-start.png
+15 1001 kid    seat0 5425 user    tty2 no -
+16 1001 kid    -     5507 manager -    no -
+started 19:00:02.228
+      9 03:00:04 manager no user no 
+      6 03:00:24 manager no user yes 
+      1 03:00:35 /tmp/claude-1000/s/351994002383/scratchpad/shots/12b-locked.png
+     22 03:00:37 manager no user yes 
+      1 03:01:25 
+03:01:25 /tmp/claude-1000/s/351994002383/scratchpad/shots/12c-after.png
+Dec 11 18:56:27.996118 lfs-spike lfs-agent[1297]: time is up for kid (not logged in)
+Dec 11 18:56:39.758157 lfs-spike lfs-agent[1297]: kid is waiting for approval (gdm-password)
+Dec 11 18:56:40.359416 lfs-spike systemd[1]: Stopping lfs-agent.service - Linux Family Safety agent...
+Dec 11 18:56:40.360892 lfs-spike systemd[1]: lfs-agent.service: Deactivated successfully.
+Dec 11 18:56:40.361198 lfs-spike systemd[1]: Stopped lfs-agent.service - Linux Family Safety agent.
+Dec 11 19:00:02.223640 lfs-spike systemd[1]: Started lfs-agent.service - Linux Family Safety agent.
+Dec 11 19:00:02.233911 lfs-spike lfs-agent[7284]: connected to hub 192.168.122.59:8443 as "Study PC"
+Dec 11 19:00:02.234493 lfs-spike lfs-agent[7284]: lfs-agent listening on /run/lfs/agent.sock (children: group lfs-children)
+Dec 11 19:00:22.249476 lfs-spike lfs-agent[7284]: kid is logged in without time
+Dec 11 19:00:22.258727 lfs-spike lfs-agent[7284]: time is up for kid: locking
+Dec 11 19:01:23.253662 lfs-spike lfs-agent[7284]: grace period over for kid: logging out

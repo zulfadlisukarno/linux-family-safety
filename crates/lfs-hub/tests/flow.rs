@@ -253,7 +253,11 @@ async fn sign_in_and_throttle() {
         .post("/login", "username=MUM&passphrase=longenough")
         .await;
     assert_eq!(r.status, StatusCode::SEE_OTHER);
-    hub.cookie = Some(r.set_cookie.unwrap().split(';').next().unwrap().to_owned());
+    let cookie = r.set_cookie.unwrap();
+    for attr in ["Secure", "HttpOnly", "SameSite=Strict"] {
+        assert!(cookie.split("; ").any(|a| a == attr), "{attr} in {cookie}");
+    }
+    hub.cookie = Some(cookie.split(';').next().unwrap().to_owned());
     assert_eq!(hub.get("/").await.status, StatusCode::OK);
     hub.post("/logout", "").await;
     assert_eq!(
@@ -655,6 +659,12 @@ async fn http_site_offers_certificate_and_redirects() {
     assert_eq!(res.status(), StatusCode::OK);
     let body = res.into_body().collect().await.unwrap().to_bytes();
     assert_eq!(&body[..], b"test CA certificate");
+    let res = get("/ca.pem").await;
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(
+        &body[..],
+        b"-----BEGIN CERTIFICATE-----\ndGVzdCBDQSBjZXJ0aWZpY2F0ZQ==\n-----END CERTIFICATE-----\n"
+    );
     let res = get("/").await;
     let body =
         String::from_utf8(res.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
@@ -743,4 +753,34 @@ async fn child_asks_for_more_time() {
         )
         .await;
     assert_eq!(v["status"], "denied");
+}
+
+#[tokio::test]
+async fn computer_reports_local_time() {
+    let mut hub = Hub::new().await;
+    hub.set_up().await;
+    hub.post("/children", "username=kid&display_name=Kid").await;
+    let token = hub.add_computer("Study+PC").await;
+    let (s, _) = hub
+        .api(
+            "POST",
+            "/api/v1/device/local-grant",
+            &token,
+            Some(json!({"child": "kid", "remaining_secs": 0})),
+        )
+        .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, v) = hub
+        .api(
+            "POST",
+            "/api/v1/device/local-grant",
+            &token,
+            Some(json!({"child": "kid", "remaining_secs": 900})),
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v["status"], "granted");
+    let page = hub.get("/live").await.body;
+    assert!(page.contains("<b>Kid</b>: 15 min left"), "{page}");
+    assert!(page.contains("End now"));
 }

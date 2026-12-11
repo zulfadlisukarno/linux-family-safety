@@ -31,8 +31,25 @@ pub fn with_port(addr: &str) -> String {
 }
 
 struct Found {
+    /// The mDNS instance name: one hub, however many addresses it has.
+    key: String,
     label: String,
     addr: String,
+}
+
+/// The best address to reach a hub at: IPv4 first, then routable IPv6.
+/// IPv6 link-local addresses (`fe80::`) only work with an interface scope,
+/// which a "host:port" address can't carry, so they are skipped.
+fn best_addr(ips: &[std::net::IpAddr], port: u16) -> Option<String> {
+    let usable = |ip: &&std::net::IpAddr| match ip {
+        std::net::IpAddr::V4(_) => true,
+        std::net::IpAddr::V6(v6) => (v6.segments()[0] & 0xffc0) != 0xfe80,
+    };
+    let ip = ips.iter().filter(usable).min_by_key(|ip| !ip.is_ipv4())?;
+    Some(match ip {
+        std::net::IpAddr::V4(_) => format!("{ip}:{port}"),
+        std::net::IpAddr::V6(_) => format!("[{ip}]:{port}"),
+    })
 }
 
 /// Look for hubs announcing themselves on the local network.
@@ -48,28 +65,30 @@ fn discover() -> Vec<Found> {
     while let Some(left) = deadline.checked_duration_since(std::time::Instant::now()) {
         let Ok(ev) = rx.recv_timeout(left) else { break };
         if let mdns_sd::ServiceEvent::ServiceResolved(info) = ev {
-            let mut ips: Vec<_> = info
+            // A hub can be resolved several times as its addresses come in
+            // (often IPv6 first): keep one entry per hub with its best address.
+            let ips: Vec<_> = info
                 .get_addresses()
                 .iter()
                 .map(|a| a.to_ip_addr())
                 .collect();
-            ips.sort_by_key(|ip| !ip.is_ipv4()); // prefer IPv4
-            let Some(ip) = ips.first() else { continue };
-            let addr = if ip.is_ipv4() {
-                format!("{ip}:{}", info.get_port())
-            } else {
-                format!("[{ip}]:{}", info.get_port())
+            let Some(addr) = best_addr(&ips, info.get_port()) else {
+                continue;
             };
-            let full = mdns_sd::instance_name_unescaped(info.get_fullname());
+            let key = info.get_fullname().to_owned();
+            let full = mdns_sd::instance_name_unescaped(&key);
             let name = full
                 .strip_suffix(&format!(".{}", lfs_net::MDNS_SERVICE))
                 .unwrap_or(&full)
                 .to_owned();
-            if !found.iter().any(|f| f.addr == addr) {
-                found.push(Found {
-                    label: format!("{name} ({addr})"),
-                    addr,
-                });
+            let entry = Found {
+                label: format!("{name} ({addr})"),
+                key,
+                addr,
+            };
+            match found.iter_mut().find(|f| f.key == entry.key) {
+                Some(f) => *f = entry,
+                None => found.push(entry),
             }
         }
     }
@@ -205,6 +224,20 @@ pub fn unpair(config_path: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn picks_a_usable_address() {
+        let ip = |s: &str| s.parse::<std::net::IpAddr>().unwrap();
+        assert_eq!(
+            best_addr(&[ip("fe80::5054:ff:fe8d:4bd0"), ip("192.168.122.59")], 8443).as_deref(),
+            Some("192.168.122.59:8443")
+        );
+        assert_eq!(best_addr(&[ip("fe80::1")], 8443), None, "link-local only");
+        assert_eq!(
+            best_addr(&[ip("fe80::1"), ip("fd00::5")], 8443).as_deref(),
+            Some("[fd00::5]:8443")
+        );
+    }
 
     #[test]
     fn default_port() {

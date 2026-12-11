@@ -1,0 +1,12 @@
+Dec 11 19:04:23.805424 lfs-spike gdm-password][15075]: pam_unix(gdm-password:session): session opened for user parent(uid=1000) by parent(uid=0)
+Dec 11 19:04:23.841470 lfs-spike (systemd)[15189]: pam_unix(systemd-user:session): session opened for user parent(uid=1000) by parent(uid=0)
+Dec 11 19:04:27.613448 lfs-spike pkexec[16382]: pam_unix(polkit-1:session): session opened for user root(uid=0) by parent(uid=1000)
+Dec 11 19:04:35.916811 lfs-spike sshd-session[16428]: pam_unix(sshd:session): session opened for user parent(uid=1000) by parent(uid=0)
+Dec 11 19:04:36.183717 lfs-spike sudo[16489]: pam_unix(sudo:session): session opened for user root(uid=0) by parent(uid=1000)
+no lfs-helper running for parent
+80 60581 gdm-greeter -     13777 manager-early -    no -
+83  1000 parent      seat0 15075 user          tty2 no -
+84  1000 parent      -     15189 manager       -    no -
+85  1000 parent      -     16428 user          -    no -
+0
+Family Safety doesn't manage this account.
