@@ -64,7 +64,7 @@ Write down what happens for each test; photos of the screen are perfect.
 | 12 | As admin: `sudo systemctl stop lfs-agent`. Then try to sign in as kid. | Refused with *"Family Safety is not running on this computer."* Admin still signs in fine. Start it again with `sudo systemctl start lfs-agent`. |
 | 13 | Reboot, then sign in as kid. | Same as test 2: the agent is running before the login screen appears. |
 
-You can also approve from a terminal on the VM: `sudo lfs-agent status`, `sudo lfs-agent approve kid 30`, `sudo lfs-agent deny kid`, `sudo lfs-agent revoke kid` (ends running time now).
+You can also approve from a terminal on the VM: `sudo lfs-agent status`, `sudo lfs-agent approve kid 30`, `sudo lfs-agent deny kid`, `sudo lfs-agent revoke kid` (ends running time now; on a paired computer the hub's time comes back at the next sync, so use **End now** in the hub there).
 
 ## 5. Send back
 
