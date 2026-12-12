@@ -1,0 +1,8 @@
+Setting up lfs-hub (0.1.0) ...
+
+Linux Family Safety hub is running.
+
+1. On each parent's phone or computer, open  http://192.168.122.59:8080/  and install the hub certificate.
+2. Then open  https://192.168.122.59:8443/
+   The hub's fingerprint is 82F7 3A2E 7492.
+active: active

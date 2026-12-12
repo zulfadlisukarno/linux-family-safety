@@ -1,0 +1,15 @@
+The following packages will be REMOVED:
+  lfs-hub
+0 upgraded, 0 newly installed, 1 to remove and 78 not upgraded.
+After this operation, 12.2 MB disk space will be freed.
+Removing lfs-hub (0.1.0) ...
+The hub's data (parents, children, computers) is kept in /var/lib/private/lfs-hub.
+Purge the package to delete it too.
+exit=0
+active after remove: inactive
+ca.crt
+ca.key
+hub.db
+hub.db-shm
+hub.db-wal
+ports closed

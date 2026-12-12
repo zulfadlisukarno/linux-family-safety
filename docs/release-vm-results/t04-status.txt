@@ -1,0 +1,55 @@
+Children: kid
+Login services with Family Safety: gdm-autologin gdm-fingerprint gdm-password gdm-smartcard login su
+Boot menu: password set
+Hub: paired
+Agent: running
+---
+/etc/pam.d/gdm-password:1
+/etc/pam.d/login:1
+/etc/pam.d/su:1
+diff -r /root/pam.d.step3/gdm-autologin /etc/pam.d/gdm-autologin
+7,8c7,8
+< account requisite pam_unix.so # added by linux-family-safety spike
+< account required pam_lfs.so # added by linux-family-safety spike
+---
+> account requisite pam_unix.so # added by linux-family-safety
+> account required pam_lfs.so # added by linux-family-safety
+diff -r /root/pam.d.step3/gdm-fingerprint /etc/pam.d/gdm-fingerprint
+6,7c6,7
+< account requisite pam_unix.so # added by linux-family-safety spike
+< account required pam_lfs.so # added by linux-family-safety spike
+---
+> account requisite pam_unix.so # added by linux-family-safety
+> account required pam_lfs.so # added by linux-family-safety
+diff -r /root/pam.d.step3/gdm-password /etc/pam.d/gdm-password
+6,7c6,7
+< account requisite pam_unix.so # added by linux-family-safety spike
+< account required pam_lfs.so ask_again=3 # added by linux-family-safety spike
+---
+> account requisite pam_unix.so # added by linux-family-safety
+> account required pam_lfs.so ask_again=3 # added by linux-family-safety
+diff -r /root/pam.d.step3/gdm-smartcard /etc/pam.d/gdm-smartcard
+8,9c8,9
+< account requisite pam_unix.so # added by linux-family-safety spike
+< account required pam_lfs.so # added by linux-family-safety spike
+---
+> account requisite pam_unix.so # added by linux-family-safety
+> account required pam_lfs.so # added by linux-family-safety
+diff -r /root/pam.d.step3/login /etc/pam.d/login
+94,95c94,95
+< account requisite pam_unix.so # added by linux-family-safety spike
+< account required pam_lfs.so timeout=55 # added by linux-family-safety spike
+---
+> account requisite pam_unix.so # added by linux-family-safety
+> account required pam_lfs.so timeout=55 # added by linux-family-safety
+diff -r /root/pam.d.step3/su /etc/pam.d/su
+58,59c58,59
+< account requisite pam_unix.so # added by linux-family-safety spike
+< account required pam_lfs.so # added by linux-family-safety spike
+---
+> account requisite pam_unix.so # added by linux-family-safety
+> account required pam_lfs.so # added by linux-family-safety
+lfs-agent.service: Consumed 4.916s CPU time over 11h 3min 48.486s wall clock time, 10.4M memory peak.
+Started lfs-agent.service - Linux Family Safety agent.
+connected to hub 192.168.122.59:8443 as "Study PC"
+lfs-agent listening on /run/lfs/agent.sock (children: group lfs-children)

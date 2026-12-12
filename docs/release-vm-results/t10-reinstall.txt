@@ -1,0 +1,50 @@
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Solving dependencies...
+The following package was automatically installed and is no longer required:
+  pollinate
+Use 'sudo apt autoremove' to remove it.
+The following NEW packages will be installed:
+  linux-family-safety
+0 upgraded, 1 newly installed, 0 to remove and 79 not upgraded.
+Need to get 0 B/2277 kB of archives.
+After this operation, 8581 kB of additional disk space will be used.
+Get:1 /home/parent/linux-family-safety_0.1.0_amd64.deb linux-family-safety amd64 0.1.0 [2277 kB]
+Selecting previously unselected package linux-family-safety.
+Preparing to unpack .../linux-family-safety_0.1.0_amd64.deb ...
+Unpacking linux-family-safety (0.1.0) ...
+Setting up linux-family-safety (0.1.0) ...
+==> Adding Family Safety to login services
+    gdm-password: done
+    gdm-fingerprint: done
+    gdm-smartcard: done
+    gdm-autologin: done
+    login: done
+    su: done
+==> Closing other ways in
+    SSH: children are refused
+    Guest sessions: Ubuntu's login screen has none
+    Boot menu: password set, recovery mode removed
+
+Boot menu password (user 'parent'): [boot password removed]
+Only needed to change how the computer starts. Once paired, the hub keeps it
+under Computers > Boot password.
+
+
+Running kernel seems to be up-to-date.
+
+No services need to be restarted.
+
+No containers need to be restarted.
+
+User sessions running outdated binaries:
+ parent @ session #66: login[14461]
+
+No VM guests are running outdated hypervisor (qemu) binaries on this host.
+exit=0
+Children: kid
+Login services with Family Safety: gdm-autologin gdm-fingerprint gdm-password gdm-smartcard login su
+Boot menu: password set
+Hub: paired
+Agent: running

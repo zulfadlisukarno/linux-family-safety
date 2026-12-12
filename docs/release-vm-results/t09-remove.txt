@@ -1,0 +1,71 @@
+  (none)
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Solving dependencies...
+The following package was automatically installed and is no longer required:
+  pollinate
+Use 'sudo apt autoremove' to remove it.
+The following packages will be REMOVED:
+  linux-family-safety
+0 upgraded, 0 newly installed, 1 to remove and 79 not upgraded.
+After this operation, 8581 kB disk space will be freed.
+Removing linux-family-safety (0.1.0) ...
+==> Taking Family Safety out of the system
+    cleaned /etc/pam.d/gdm-autologin
+    cleaned /etc/pam.d/gdm-fingerprint
+    cleaned /etc/pam.d/gdm-password
+    cleaned /etc/pam.d/gdm-smartcard
+    cleaned /etc/pam.d/login
+    cleaned /etc/pam.d/su
+    SSH: children allowed again
+    removed the boot menu password
+exit=0
+--- diff
+diff -r /root/pam.d.step3/gdm-autologin /etc/pam.d/gdm-autologin
+7,8d6
+< account requisite pam_unix.so # added by linux-family-safety spike
+< account required pam_lfs.so # added by linux-family-safety spike
+diff -r /root/pam.d.step3/gdm-fingerprint /etc/pam.d/gdm-fingerprint
+6,7d5
+< account requisite pam_unix.so # added by linux-family-safety spike
+< account required pam_lfs.so # added by linux-family-safety spike
+diff -r /root/pam.d.step3/gdm-password /etc/pam.d/gdm-password
+6,7d5
+< account requisite pam_unix.so # added by linux-family-safety spike
+< account required pam_lfs.so ask_again=3 # added by linux-family-safety spike
+diff -r /root/pam.d.step3/gdm-smartcard /etc/pam.d/gdm-smartcard
+8,9d7
+< account requisite pam_unix.so # added by linux-family-safety spike
+< account required pam_lfs.so # added by linux-family-safety spike
+diff -r /root/pam.d.step3/login /etc/pam.d/login
+94,95d93
+< account requisite pam_unix.so # added by linux-family-safety spike
+< account required pam_lfs.so timeout=55 # added by linux-family-safety spike
+diff -r /root/pam.d.step3/su /etc/pam.d/su
+58,59d57
+< account requisite pam_unix.so # added by linux-family-safety spike
+< account required pam_lfs.so # added by linux-family-safety spike
+--- ls
+50-cloud-init.conf
+60-cloudimg-settings.conf
+total 144
+-rwxr-xr-x 1 root root 11534 Mar  6  2026 00_header
+-rwxr-xr-x 1 root root   638 Apr 21  2026 01_track_initrdless_boot_fallback
+-rwxr-xr-x 1 root root  6295 Mar  6  2026 05_debian_theme
+-rwxr-xr-x 1 root root 17611 Mar  6  2026 10_linux
+-rwxr-xr-x 1 root root 42690 Mar  6  2026 10_linux_zfs
+-rwxr-xr-x 1 root root 14430 Mar  6  2026 20_linux_xen
+-rwxr-xr-x 1 root root  2697 Nov 29  2025 20_memtest86+
+-rwxr-xr-x 1 root root 13619 Mar  6  2026 30_os-prober
+-rwxr-xr-x 1 root root  1174 Mar  6  2026 30_uefi-firmware
+-rwxr-xr-x 1 root root   744 Apr 17  2026 35_fwupd
+-rwxr-xr-x 1 root root   214 Mar  6  2026 40_custom
+-rwxr-xr-x 1 root root   215 Mar  6  2026 41_custom
+-rw-r--r-- 1 root root   483 Mar  6  2026 README
+--- grub.cfg lfs count
+0
+4
+-rw------- 1 root root 19 Dec 11 20:59 /etc/lfs/recovery-password
+inactive
+lfs-children:x:986:kid

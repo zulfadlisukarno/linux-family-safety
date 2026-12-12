@@ -1,0 +1,68 @@
+Dec 12 08:31:00.199844 lfs-spike lfs-agent[1284]: stopping (SIGTERM)
+Dec 12 08:31:00.199884 lfs-spike systemd[1]: Stopping lfs-agent.service - Linux Family Safety agent...
+Dec 12 08:31:00.210717 lfs-spike systemd[1]: lfs-agent.service: Deactivated successfully.
+Dec 12 08:31:00.210990 lfs-spike systemd[1]: Stopped lfs-agent.service - Linux Family Safety agent.
+Dec 12 08:31:00.211038 lfs-spike systemd[1]: lfs-agent.service: Consumed 4.916s CPU time over 11h 3min 48.486s wall clock time, 10.4M memory peak.
+Dec 12 08:31:00.212529 lfs-spike systemd[1]: Started lfs-agent.service - Linux Family Safety agent.
+Dec 12 08:31:00.230622 lfs-spike lfs-agent[15665]: connected to hub 192.168.122.59:8443 as "Study PC"
+Dec 12 08:31:00.231669 lfs-spike lfs-agent[15665]: lfs-agent listening on /run/lfs/agent.sock (children: group lfs-children)
+Dec 12 08:31:23.412346 lfs-spike lfs-agent[15665]: kid is waiting for approval (gdm-password)
+Dec 12 08:31:43.085331 lfs-spike lfs-agent[15665]: revoked kid
+Dec 12 08:31:43.244647 lfs-spike lfs-agent[15665]: a parent ended kid's time
+Dec 12 08:31:43.262431 lfs-spike runuser[17878]: pam_unix(runuser:session): session opened for user kid(uid=1001) by (uid=0)
+Dec 12 08:31:43.276315 lfs-spike runuser[17878]: pam_unix(runuser:session): session closed for user kid
+Dec 12 08:31:43.278464 lfs-spike lfs-agent[15665]: "runuser" "-u" "kid" "--" "env" "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus" "notify-send" "--urgency=critical" "--app-name=Family Safety" "--print-id" "A parent ended your computer time" "The screen locks in a few seconds. Save your work: you will be logged out a minute after that." failed: Failed to show notification: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.Notifications was not provided by any .service files
+Dec 12 08:33:21.309437 lfs-spike lfs-agent[15665]: a parent ended kid's time
+Dec 12 08:33:31.319721 lfs-spike lfs-agent[15665]: time is up for kid (not logged in)
+Dec 12 08:33:38.836594 lfs-spike lfs-agent[15665]: kid is waiting for approval (gdm-password)
+Dec 12 08:33:42.393092 lfs-spike lfs-agent[15665]: kid is waiting for approval (gdm-password)
+Dec 12 08:33:46.721401 lfs-spike lfs-agent[15665]: kid is waiting for approval (gdm-password)
+Dec 12 08:33:51.035847 lfs-spike lfs-agent[15665]: kid is waiting for approval (gdm-password)
+Dec 12 08:34:46.870105 lfs-spike lfs-agent[15665]: kid is waiting for approval (gdm-password)
+Dec 12 08:35:01.364177 lfs-spike runuser[22741]: pam_unix(runuser:session): session opened for user kid(uid=1001) by (uid=0)
+Dec 12 08:35:01.391097 lfs-spike runuser[22741]: pam_unix(runuser:session): session closed for user kid
+Dec 12 08:35:21.417281 lfs-spike lfs-agent[15665]: a parent ended kid's time
+Dec 12 08:35:21.433321 lfs-spike runuser[22842]: pam_unix(runuser:session): session opened for user kid(uid=1001) by (uid=0)
+Dec 12 08:35:21.455647 lfs-spike runuser[22842]: pam_unix(runuser:session): session closed for user kid
+Dec 12 08:35:31.468743 lfs-spike lfs-agent[15665]: time is up for kid: locking
+Dec 12 08:36:31.489474 lfs-spike lfs-agent[15665]: grace period over for kid: logging out
+Dec 12 08:36:57.139040 lfs-spike lfs-agent[15665]: kid is waiting for approval (gdm-password)
+Dec 12 08:37:11.529988 lfs-spike runuser[25463]: pam_unix(runuser:session): session opened for user kid(uid=1001) by (uid=0)
+Dec 12 08:37:11.561767 lfs-spike runuser[25463]: pam_unix(runuser:session): session closed for user kid
+Dec 12 08:37:31.569969 lfs-spike lfs-agent[15665]: a parent ended kid's time
+Dec 12 08:37:31.584993 lfs-spike runuser[25563]: pam_unix(runuser:session): session opened for user kid(uid=1001) by (uid=0)
+Dec 12 08:37:31.610072 lfs-spike runuser[25563]: pam_unix(runuser:session): session closed for user kid
+Dec 12 08:37:41.623504 lfs-spike lfs-agent[15665]: time is up for kid: locking
+Dec 12 08:38:41.645653 lfs-spike lfs-agent[15665]: grace period over for kid: logging out
+Dec 12 08:40:08.946570 lfs-spike lfs-agent[15665]: kid is waiting for approval (gdm-password)
+Dec 12 08:40:42.264529 lfs-spike lfs-agent[15665]: kid asks for 15 more minutes (hub request 44)
+Dec 12 08:40:46.707352 lfs-spike runuser[28326]: pam_unix(runuser:session): session opened for user kid(uid=1001) by (uid=0)
+Dec 12 08:40:46.734369 lfs-spike runuser[28326]: pam_unix(runuser:session): session closed for user kid
+Dec 12 08:41:11.740864 lfs-spike lfs-agent[15665]: a parent ended kid's time
+Dec 12 08:41:18.097215 lfs-spike lfs-agent[15665]: stopping (SIGTERM)
+Dec 12 08:41:18.098136 lfs-spike systemd[1]: Stopping lfs-agent.service - Linux Family Safety agent...
+Dec 12 08:41:18.104470 lfs-spike systemd[1]: lfs-agent.service: Deactivated successfully.
+Dec 12 08:41:18.104717 lfs-spike systemd[1]: Stopped lfs-agent.service - Linux Family Safety agent.
+Dec 12 08:41:18.104942 lfs-spike systemd[1]: lfs-agent.service: Consumed 1.416s CPU time over 10min 17.892s wall clock time, 6M memory peak.
+Dec 12 08:41:54.292051 lfs-spike systemd[1]: Started lfs-agent.service - Linux Family Safety agent.
+Dec 12 08:41:54.305107 lfs-spike lfs-agent[33720]: connected to hub 192.168.122.59:8443 as "Study PC"
+Dec 12 08:41:54.305486 lfs-spike lfs-agent[33720]: lfs-agent listening on /run/lfs/agent.sock (children: group lfs-children)
+Dec 12 08:42:09.401417 lfs-spike lfs-agent[33720]: kid is waiting for approval (gdm-password)
+Dec 12 08:42:21.783237 lfs-spike systemd[1]: Stopping lfs-agent.service - Linux Family Safety agent...
+Dec 12 08:42:21.783503 lfs-spike lfs-agent[33720]: stopping (SIGTERM)
+Dec 12 08:42:21.793559 lfs-spike systemd[1]: lfs-agent.service: Deactivated successfully.
+Dec 12 08:42:21.793806 lfs-spike systemd[1]: Stopped lfs-agent.service - Linux Family Safety agent.
+Dec 12 08:42:32.097792 lfs-spike systemd[1]: Started lfs-agent.service - Linux Family Safety agent.
+Dec 12 08:42:32.113920 lfs-spike lfs-agent[35800]: lfs-agent listening on /run/lfs/agent.sock (children: group lfs-children)
+Dec 12 08:43:02.114307 lfs-spike lfs-agent[35800]: connected to hub 192.168.122.59:8443 as "Study PC"
+Dec 12 08:43:12.162629 lfs-spike lfs-agent[35800]: gave the hub this computer's boot password
+Dec 12 08:45:03.322652 lfs-spike lfs-agent[35800]: kid is waiting for approval (gdm-password)
+Dec 12 08:45:26.056889 lfs-spike lfs-agent[35800]: stopping (SIGTERM)
+Dec 12 08:45:26.056995 lfs-spike systemd[1]: Stopping lfs-agent.service - Linux Family Safety agent...
+Dec 12 08:45:26.070088 lfs-spike systemd[1]: lfs-agent.service: Deactivated successfully.
+Dec 12 08:45:26.070327 lfs-spike systemd[1]: Stopped lfs-agent.service - Linux Family Safety agent.
+-- Boot 10eb180cd1114b31a9ad7c2f3a301073 --
+Dec 12 08:47:50.909020 lfs-spike systemd[1]: Started lfs-agent.service - Linux Family Safety agent.
+Dec 12 08:47:50.928837 lfs-spike lfs-agent[1301]: connected to hub 192.168.122.59:8443 as "Study PC"
+Dec 12 08:47:50.929199 lfs-spike lfs-agent[1301]: restored time for 1 of 1 saved grant(s)
+Dec 12 08:47:50.931132 lfs-spike lfs-agent[1301]: lfs-agent listening on /run/lfs/agent.sock (children: group lfs-children)
