@@ -1,0 +1,8 @@
+'kid' now needs a parent's approval to log in.
+
+Next, connect this computer to your Family Safety hub:
+  1. On the hub's Computers page, press "Get a pairing code".
+  2. Here, run:  sudo lfs-agent pair
+Until then, a parent can approve on this computer with:  sudo lfs-agent approve kid 30
+exit=0
+lfs-children:x:986:kid

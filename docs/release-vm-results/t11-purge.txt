@@ -1,0 +1,29 @@
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Solving dependencies...
+The following package was automatically installed and is no longer required:
+  pollinate
+Use 'sudo apt autoremove' to remove it.
+The following packages will be REMOVED:
+  linux-family-safety*
+0 upgraded, 0 newly installed, 1 to remove and 79 not upgraded.
+After this operation, 8581 kB disk space will be freed.
+Removing linux-family-safety (0.1.0) ...
+==> Taking Family Safety out of the system
+    cleaned /etc/pam.d/gdm-autologin
+    cleaned /etc/pam.d/gdm-fingerprint
+    cleaned /etc/pam.d/gdm-password
+    cleaned /etc/pam.d/gdm-smartcard
+    cleaned /etc/pam.d/login
+    cleaned /etc/pam.d/su
+    SSH: children allowed again
+    removed the boot menu password
+Purging configuration files for linux-family-safety (0.1.0) ...
+exit=0
+--- checks
+getent: []
+ls: cannot access '/etc/lfs': No such file or directory
+ls: cannot access '/var/lib/lfs-agent': No such file or directory
+uid=1001(kid) gid=1001(kid) groups=1001(kid),100(users)
+ls: cannot access '/etc/default/linux-family-safety': No such file or directory
