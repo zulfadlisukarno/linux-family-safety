@@ -1,0 +1,19 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = configure ]; then
+    # An earlier install from the download (install.sh) put a unit in /etc
+    # that would hide this package's one. The data in /var/lib is kept.
+    if grep -qs /usr/local/bin/lfs-hub /etc/systemd/system/lfs-hub.service; then
+        rm -f /etc/systemd/system/lfs-hub.service /usr/local/bin/lfs-hub
+        echo "Replaced an earlier install of the hub from /usr/local (data kept)."
+    fi
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload
+        systemctl enable lfs-hub.service >/dev/null 2>&1
+        systemctl restart lfs-hub.service
+    fi
+    /usr/share/lfs-hub/after-install.sh || true
+fi
+
+exit 0

@@ -1,0 +1,23 @@
+name: Feature request
+description: Suggest an idea for Linux Family Safety.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: situation
+    attributes:
+      label: What's the situation?
+      description: What happens in your family today that this would help with?
+      placeholder: My kids share one computer and ...
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like it to do?
+    validations:
+      required: true
+  - type: textarea
+    id: other
+    attributes:
+      label: Anything else?
+      description: Other tools you've tried, your distribution or desktop, ideas on how it could work.

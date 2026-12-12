@@ -7,7 +7,7 @@ Wants=network-online.target
 [Service]
 # HTTPS on 8443 for parents and computers; plain HTTP on 8080 only offers the
 # certificate download. Announces itself on the network with mDNS (UDP 5353).
-ExecStart=/usr/local/bin/lfs-hub --state-dir /var/lib/lfs-hub
+ExecStart=/usr/bin/lfs-hub --state-dir /var/lib/lfs-hub
 DynamicUser=yes
 StateDirectory=lfs-hub
 StateDirectoryMode=0700

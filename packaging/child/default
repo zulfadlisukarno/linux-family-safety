@@ -1,0 +1,7 @@
+# Linux Family Safety on a child's computer. Read by lfs-setup.
+# After changing this, run:  sudo lfs-setup apply
+
+# Put a password on the boot menu (GRUB) and remove its recovery mode, so the
+# computer can't be started into a root shell. "no" leaves the boot menu alone
+# (it doesn't take an existing password off: "sudo lfs-setup undo" does).
+BOOT_PASSWORD=yes

@@ -2,7 +2,7 @@
 Type=Application
 Name=Family Safety
 Comment=Shows the computer time left and lets you ask a parent for more
-Exec=/usr/local/bin/lfs-helper
+Exec=/usr/bin/lfs-helper
 Icon=preferences-system-time
 NoDisplay=true
 X-GNOME-Autostart-enabled=true

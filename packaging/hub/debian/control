@@ -1,0 +1,16 @@
+Package: lfs-hub
+Version: @VERSION@
+Architecture: @ARCH@
+Maintainer: @MAINTAINER@
+Installed-Size: @SIZE@
+Depends: libc6 (>= 2.35), libgcc-s1, systemd
+Recommends: openssl
+Section: admin
+Priority: optional
+Homepage: https://github.com/zulfadlisukarno/linux-family-safety
+Description: Linux Family Safety parent hub
+ The hub of Linux Family Safety, parental controls for Linux. It runs on an
+ always-on machine at home (a mini PC, a Raspberry Pi, a home server) and
+ serves the parents' web app: approve a child's login from a phone, add or
+ end time, and get phone notifications. Children's computers pair with it
+ over HTTPS. No cloud account is needed.

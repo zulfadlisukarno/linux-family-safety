@@ -1,0 +1,21 @@
+Package: linux-family-safety
+Version: @VERSION@
+Architecture: @ARCH@
+Maintainer: @MAINTAINER@
+Installed-Size: @SIZE@
+Depends: libc6 (>= 2.35), libgcc-s1, libpam0g, libpam-modules, libpam-runtime, libnotify-bin, passwd, adduser, systemd
+Recommends: gnome-shell-extension-appindicator
+Section: admin
+Priority: optional
+Homepage: https://github.com/zulfadlisukarno/linux-family-safety
+Description: parental controls for a child's Linux computer
+ Linux Family Safety holds a child's login until a parent approves it from
+ their phone, another computer or the family hub's web page, and picks how
+ long: 15 minutes to 3 hours, or a custom time. When the time is up, the
+ computer locks.
+ .
+ This package is for the child's computer: the login gate (a PAM module),
+ the agent that keeps time, and the time-left icon with "Ask for more time".
+ Only accounts in the lfs-children group are affected. Add a child with
+ "sudo lfs-setup add-child USER", then pair with the hub ("lfs-hub" package)
+ using "sudo lfs-agent pair".

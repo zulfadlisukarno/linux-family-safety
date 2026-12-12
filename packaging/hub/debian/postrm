@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+    remove)
+        [ -d /run/systemd/system ] && systemctl daemon-reload || true
+        echo "The hub's data (parents, children, computers) is kept in /var/lib/private/lfs-hub."
+        echo "Purge the package to delete it too."
+        ;;
+    purge)
+        rm -rf /var/lib/private/lfs-hub /var/lib/lfs-hub
+        [ -d /run/systemd/system ] && systemctl daemon-reload || true
+        ;;
+esac
+
+exit 0

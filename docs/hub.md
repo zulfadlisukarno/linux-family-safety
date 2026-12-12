@@ -8,26 +8,26 @@ The hub is the family's home base: parents use its web app to approve time, and 
 
 It needs very little: a few MB of memory and disk.
 
-> **Status (step 2, part 3):** the hub, its parent web app, HTTPS, pairing children's computers and children asking for more time from their desktop are done. A two-computer test on real Ubuntu comes next. Not ready for real use yet.
-
 ## Install
 
-**From a GitHub build:** open the repo's *Actions* tab, choose the latest successful *CI* run and download `lfs-hub-x86_64` (mini PC) or `lfs-hub-aarch64` (Raspberry Pi). On the hub machine:
+Download from the [latest release](https://github.com/zulfadlisukarno/linux-family-safety/releases/latest): `lfs-hub_<version>_amd64.deb` for a mini PC or `lfs-hub_<version>_arm64.deb` for a Raspberry Pi. Check it against `SHA256SUMS` if you like (`sha256sum -c SHA256SUMS --ignore-missing`), then:
 
 ```bash
-unzip lfs-hub-*.zip -d lfs-hub && cd lfs-hub
-chmod +x install.sh lfs-hub
-sudo ./install.sh
+sudo apt install ./lfs-hub_*.deb
 ```
 
-**From source** (Rust 1.93 or newer; Ubuntu 26.04's `cargo` package is enough):
+Upgrade the same way with a newer file; your data stays. `sudo apt remove lfs-hub` removes it and keeps the data; `sudo apt purge lfs-hub` deletes the data too.
+
+**Without .deb packages** (other distributions with systemd): download `lfs-hub-<version>-<arch>.tar.gz`, then
 
 ```bash
-cargo build --release -p lfs-hub
-sudo ./packaging/hub/install.sh
+tar xzf lfs-hub-*.tar.gz && cd lfs-hub-*/
+sudo ./install.sh            # sudo ./install.sh --uninstall to remove
 ```
 
-The installer sets up a `lfs-hub` systemd service. It runs as an unprivileged, sandboxed user and keeps its database and certificates in `/var/lib/private/lfs-hub/`. It opens these ports in `ufw` if `ufw` is active:
+**From source** (Rust 1.93 or newer; Ubuntu 26.04's `cargo` package is enough): `packaging/build-deb.sh` builds both packages into `dist/`.
+
+The package sets up a `lfs-hub` systemd service. It runs as an unprivileged, sandboxed user and keeps its database and certificates in `/var/lib/private/lfs-hub/`. It opens these ports in `ufw` if `ufw` is active:
 
 | Port | What |
 |---|---|
@@ -39,7 +39,7 @@ On first install it prints the links, an 8-digit **setup code** and the hub's **
 
 ## First run
 
-1. Open `http://<hub address>:8080/` on your phone or computer and install the hub's certificate, following the steps on that page for your device. The hub makes its own small certificate authority, so no internet service is involved. Check that the fingerprint the page shows matches the one the installer printed.
+1. Open `http://<hub address>:8080/` on your phone or computer and install the hub's certificate, following the steps on that page for your device. The hub makes its own small certificate authority, so no internet service is involved. Check that the fingerprint the page shows matches the one printed when you installed the hub.
 2. Open `https://<hub address>:8443/setup`, enter the setup code and create your parent account. If you lose the code, run `sudo cat /var/lib/private/lfs-hub/setup-code` or check `journalctl -u lfs-hub`.
 3. Under **Parents**, add the other parent if you like.
 4. Under **Children**, add each child with the **user name they log in with** on their computers (for example `aisyah`).
@@ -47,7 +47,12 @@ On first install it prints the links, an 8-digit **setup code** and the hub's **
 
 ## Pair a child's computer
 
-1. On the child's computer, install the agent (see [spike/install.sh](../spike/install.sh) for now; a proper package comes in step 4).
+1. On the child's computer, install the package from the [latest release](https://github.com/zulfadlisukarno/linux-family-safety/releases/latest) and make the child's account managed:
+   ```bash
+   sudo apt install ./linux-family-safety_*_amd64.deb
+   sudo lfs-setup add-child aisyah
+   ```
+   The child's account must be a standard account, not an administrator. `lfs-setup status` shows what is set up; `sudo apt remove linux-family-safety` takes it all out again.
 2. In the hub, open **Computers**, type a name such as `Study PC` and press **Get a pairing code**. The hub shows a 6-digit code, valid for 10 minutes.
 3. On the child's computer run `sudo lfs-agent pair`. It finds the hub on the network (or asks for its address), shows the hub's fingerprint so you can check it, then asks for the code.
 
@@ -66,13 +71,13 @@ On a phone, use the browser's *Add to Home screen* to open the hub like an app.
 
 ### Other ways in
 
-The installer also closes the usual ways around the login gate. For children (members of `lfs-children`) only; parents and other accounts are not affected:
+The package also closes the usual ways around the login gate (`lfs-setup apply`, run when it is installed or upgraded). For children (members of `lfs-children`) only; parents and other accounts are not affected:
 
 - **Text consoles** (Ctrl+Alt+F3) and **`su`** ask a parent the same way as the login screen.
 - **SSH:** children are refused (`DenyGroups lfs-children` in `/etc/ssh/sshd_config.d/10-lfs.conf`).
 - **Automatic login** is turned off if it was set for a child.
-- **Guest sessions:** Ubuntu's login screen has none. LightDM's guest session is not covered; the installer warns if it is on.
-- **Boot menu:** a password on the GRUB boot menu (user `parent`), and no *recovery mode* entries, so nobody can start the computer into a root shell. Starting normally needs no password. The installer prints the password, and the hub keeps it under **Computers > Boot password** once the computer is paired. Use `--no-boot-password` to leave the boot menu alone. Set a firmware (BIOS/UEFI) password too, so the computer can't be started from a USB stick.
+- **Guest sessions:** Ubuntu's login screen has none. LightDM's guest session is not covered; `lfs-setup` warns if it is on.
+- **Boot menu:** a password on the GRUB boot menu (user `parent`), and no *recovery mode* entries, so nobody can start the computer into a root shell. Starting normally needs no password. The password is printed when the package is installed, and the hub keeps it under **Computers > Boot password** once the computer is paired. To leave the boot menu alone, set `BOOT_PASSWORD=no` in `/etc/default/linux-family-safety` before installing (or install with `sudo LFS_BOOT_PASSWORD=no apt install ...`). Set a firmware (BIOS/UEFI) password too, so the computer can't be started from a USB stick.
 - If the computer stops reporting to the hub while a child is logged in (network unplugged, Wi-Fi off), the hub's **Home** page says so and phones with notifications on get *"Study PC stopped reporting"*. Time already given still runs out on the computer. A normal shutdown doesn't warn.
 - **Clock:** if the computer's clock is more than 2 minutes off the hub's, **Computers** says so. Setting the clock back can't add time: saved time never comes back as more than was left, and the once-a-day time isn't given again after the clock went back.
 
@@ -119,7 +124,7 @@ Time belongs to the child, not the computer: 30 minutes approved on the study PC
 
 ## Upgrade and remove
 
-Run the installer again with a newer build to upgrade; your data stays. `sudo ./install.sh --uninstall` removes the service and keeps the data.
+Install a newer `.deb` the same way to upgrade; data and settings stay. On the hub, `sudo apt remove lfs-hub` keeps the data and `sudo apt purge lfs-hub` deletes it. On a child's computer, `sudo apt remove linux-family-safety` takes Family Safety out of the login services, SSH and the boot menu; `purge` also deletes the pairing, saved time and the `lfs-children` group (the children's accounts stay).
 
 ## Security notes
 

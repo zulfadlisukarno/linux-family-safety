@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "spike/**", "hub/**", "fix/**"]
+    branches: [main, "spike/**", "hub/**", "fix/**", "release/**"]
   pull_request:
 
 permissions:
@@ -22,16 +22,6 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
-      - run: cargo build --release
-      - name: Package spike
-        run: |
-          mkdir -p dist
-          cp target/release/lfs-agent target/release/lfs-helper target/release/libpam_lfs.so dist/
-          cp spike/install.sh spike/uninstall.sh spike/lfs-agent.service packaging/child/lfs-helper.desktop dist/
-      - uses: actions/upload-artifact@v4
-        with:
-          name: lfs-spike-x86_64
-          path: dist/
 
   ubuntu-rust:
     # Ubuntu 26.04 LTS ships Rust 1.93 (rust-version in Cargo.toml): make sure
@@ -45,38 +35,34 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace --locked
 
-  hub:
-    # Older base image so the binaries also run on older systems
-    # (e.g. Raspberry Pi OS based on Debian 12, glibc 2.36).
-    runs-on: ubuntu-22.04
+  packages:
+    # Build on an older base image so the packages also install on older
+    # systems (glibc 2.35: Ubuntu 22.04+, Debian 12 / Raspberry Pi OS).
+    # Native runners for both architectures, so no cross-compiling.
+    strategy:
+      matrix:
+        runner: [ubuntu-22.04, ubuntu-22.04-arm]
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
-      - name: Install cross compiler
-        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu
+      - name: Install PAM headers
+        run: sudo apt-get update && sudo apt-get install -y libpam0g-dev
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-unknown-linux-gnu
       - uses: Swatinem/rust-cache@v2
-      - name: Build hub (x86_64 and aarch64)
-        env:
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
-          CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
-        run: |
-          cargo build --release -p lfs-hub
-          cargo build --release -p lfs-hub --target aarch64-unknown-linux-gnu
-      - name: Package
-        run: |
-          for arch in x86_64 aarch64; do
-            mkdir -p dist/$arch
-            cp packaging/hub/install.sh packaging/hub/lfs-hub.service dist/$arch/
-          done
-          cp target/release/lfs-hub dist/x86_64/
-          cp target/aarch64-unknown-linux-gnu/release/lfs-hub dist/aarch64/
+      - run: packaging/build-deb.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: lfs-hub-x86_64
-          path: dist/x86_64/
-      - uses: actions/upload-artifact@v4
+          name: packages-${{ matrix.runner }}
+          path: dist/
+
+  install-test:
+    # Install, use and remove the packages on a real system with systemd.
+    needs: packages
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          name: lfs-hub-aarch64
-          path: dist/aarch64/
+          name: packages-ubuntu-22.04
+          path: dist
+      - run: sudo packaging/test-install.sh dist
