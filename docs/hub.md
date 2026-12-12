@@ -56,7 +56,7 @@ The computer is paired once the hub lists it. A code works once; 5 wrong tries c
 ## On the child's computer
 
 - After signing in, the child sees the time left in the top bar (for example `45m`). Its menu has **Ask for more time** with 15 minutes, 30 minutes and 1 hour. The request shows up on the hub's Home page, and the child gets a notification with the answer. One request at a time; after **Not now** the child can ask again after a minute. On desktops without a top-bar icon area (plain GNOME without the AppIndicator extension), `lfs-helper status` and `lfs-helper ask 30` do the same in a terminal.
-- If a parent says **Not now** at the login screen, or nobody answers, the child can press Enter to ask again (up to 3 times per sign-in). After that the screen says *"Ask again later. Press Escape to go back"*.
+- If a parent says **Not now** at the login screen, or nobody answers, the child can press Enter to ask again (up to 3 times per sign-in). After that the screen says *"No more asks for now. Ask again later."* and *"Press Escape to go back"*.
 - When a parent presses **End now**, the child gets a notification saying so before the screen locks.
 - Approved time survives a restart of the computer, and keeps running while it is off.
 

@@ -1,0 +1,8 @@
+kid@192.168.122.228: Permission denied (publickey,password).
+User kid from 192.168.122.1 not allowed because a group is listed in DenyGroups
+Connection closed by invalid user kid 192.168.122.1 port 33936 [preauth]
+User kid from 192.168.122.1 not allowed because a group is listed in DenyGroups
+password check failed for user (kid)
+pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.168.122.1  user=kid
+Failed password for invalid user kid from 192.168.122.1 port 59204 ssh2
+Connection closed by invalid user kid 192.168.122.1 port 59204 [preauth]

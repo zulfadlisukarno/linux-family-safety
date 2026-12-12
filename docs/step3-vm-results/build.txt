@@ -1,0 +1,18 @@
+   Compiling argon2 v0.6.0
+   Compiling clap v4.6.10
+   Compiling hyper-rustls v0.27.10
+   Compiling rcgen v0.14.12
+   Compiling web-push-native v0.6.0
+   Compiling sqlx v0.8.6
+   Compiling askama v0.16.1
+   Compiling axum-server v0.9.2
+   Compiling qrcode v0.14.1
+   Compiling ksni v0.3.9
+   Compiling pam-lfs v0.0.1 (/home/parent/lfs-main/crates/pam-lfs)
+   Compiling lfs-hub v0.0.1 (/home/parent/lfs-main/crates/lfs-hub)
+   Compiling lfs-agent v0.0.1 (/home/parent/lfs-main/crates/lfs-agent)
+   Compiling lfs-helper v0.0.1 (/home/parent/lfs-main/crates/lfs-helper)
+    Finished `release` profile [optimized] target(s) in 2m 40s
+-rwxrwxr-x 2 parent parent  4671080 Dec 11 20:58 target/release/lfs-agent
+-rwxrwxr-x 2 parent parent 15152336 Dec 11 20:58 target/release/lfs-hub
+-rwxrwxr-x 2 parent parent   729856 Dec 11 20:58 target/release/libpam_lfs.so

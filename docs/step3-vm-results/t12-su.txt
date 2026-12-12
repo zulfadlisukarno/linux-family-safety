@@ -1,0 +1,11 @@
+--- after 10 s ---
+Password: 
+Waiting for a parent to approve…
+
+--- after Ctrl+C ---
+^C
+su exited: True status -2
+Waiting for a parent:
+  (none)
+Time left:
+  (none)

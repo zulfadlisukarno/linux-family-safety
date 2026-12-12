@@ -10,6 +10,8 @@
 # Only members of the "lfs-children" group are affected: admin accounts log in
 # exactly as before. Undo everything with: sudo ./spike/uninstall.sh
 set -euo pipefail
+# Never stop without saying where: a silent stop half-way leaves a computer half set up.
+trap 'echo "install.sh: stopped at line $LINENO (exit $?). Nothing after this was done; please report it." >&2' ERR
 
 MARK="# added by linux-family-safety spike"
 GROUP=lfs-children
@@ -109,7 +111,8 @@ echo "==> Closing other ways in"
 # SSH: children can't log in remotely at all (asking a parent needs a screen).
 if [[ -d /etc/ssh/sshd_config.d ]]; then
   printf '%s\nDenyGroups %s\n' "$MARK" "$GROUP" > /etc/ssh/sshd_config.d/10-lfs.conf
-  if command -v sshd >/dev/null && sshd -T 2>/dev/null | grep -qi "^denygroups.*$GROUP"; then
+  # Not "sshd -T | grep -q": grep stopping early can kill sshd with SIGPIPE under pipefail.
+  if command -v sshd >/dev/null && grep -qi "^denygroups.*$GROUP" <<<"$(sshd -T 2>/dev/null || true)"; then
     systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
     echo "    SSH: children are refused"
   elif command -v sshd >/dev/null; then
@@ -150,7 +153,12 @@ setup_boot_password() {
     return
   fi
   if [[ ! -s $pwfile ]]; then
-    ( umask 077; tr -dc 'a-z0-9' </dev/urandom | head -c 16 | sed 's/.\{4\}/&-/g; s/-$//' > "$pwfile" )
+    # Every command here reads all of its input: with pipefail, one that stops
+    # early (head on an endless stream) would kill the one before it with SIGPIPE.
+    local raw
+    raw="$(head -c 1024 /dev/urandom | tr -dc 'a-z0-9' | cut -c1-16)"
+    [[ ${#raw} -eq 16 ]] || { echo "    Boot menu: WARNING: could not make a password; left alone."; return; }
+    ( umask 077; printf '%s\n' "$raw" | sed 's/.\{4\}/&-/g; s/-$//' > "$pwfile" )
   fi
   chmod 0600 "$pwfile"
   boot_password="$(cat "$pwfile")"
