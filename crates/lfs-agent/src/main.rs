@@ -189,8 +189,17 @@ fn main() -> ExitCode {
         },
         _ => return usage(),
     };
+    let revoking = matches!(req, Request::Revoke { .. });
     match client(&opts.socket, &req) {
-        Ok(Reply::Ok) => ExitCode::SUCCESS,
+        Ok(Reply::Ok) => {
+            if revoking && std::path::Path::new(&opts.config).exists() {
+                // The hub's time wins: the next sync brings it back.
+                eprintln!(
+                    "Ended the time on this computer. This computer is paired: if the hub still has time for this child, it comes back within seconds. Press End now in the hub to end it everywhere."
+                );
+            }
+            ExitCode::SUCCESS
+        }
         Ok(Reply::Status { pending, grants }) => {
             println!("Waiting for a parent:");
             if pending.is_empty() {

@@ -68,8 +68,8 @@ fn text_left(secs: u64) -> String {
     }
 }
 
-/// Notification ids per user, so a new warning replaces the previous one
-/// instead of queuing behind it (GNOME keeps critical notifications up).
+/// Notification ids per user, so a new notification replaces the previous
+/// one instead of queuing behind it.
 static NOTIFICATION_IDS: Mutex<Option<HashMap<String, u32>>> = Mutex::new(None);
 
 /// Show a notification in the child's desktop session. With `replace`, it
@@ -103,12 +103,15 @@ fn notify(user: &str, critical: bool, title: &str, body: &str) {
     cmd.args([title, body]);
     match cmd.output() {
         Ok(o) if o.status.success() => {
-            // Critical notifications stay up, so remember them to replace later.
+            // Remember every id: critical notifications stay up, and so do
+            // normal ones while the child is idle, so the next one replaces
+            // it instead of queuing behind it (an "ended" notice behind
+            // "More time" was never seen).
             match String::from_utf8_lossy(&o.stdout).trim().parse() {
-                Ok(id) if critical => {
+                Ok(id) => {
                     ids.insert(user.to_owned(), id);
                 }
-                _ => {
+                Err(_) => {
                     ids.remove(user);
                 }
             }

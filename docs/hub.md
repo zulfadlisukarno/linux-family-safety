@@ -65,7 +65,7 @@ The computer is paired once the hub lists it. A code works once; 5 wrong tries c
 - When a parent presses **End now**, the child gets a notification saying so before the screen locks.
 - Approved time survives a restart of the computer, and keeps running while it is off.
 
-If the hub can't be reached when a child logs in, the computer follows that child's rule (see *When the hub can't be reached* below). A parent can always approve on that computer with `sudo lfs-agent approve <child> <minutes>`. When the hub is back, the computer tells it about time given while it was away within 10 seconds, so it shows under **Time left** and **End now** works for it.
+If the hub can't be reached when a child logs in, the computer follows that child's rule (see *When the hub can't be reached* below). A parent can always approve on that computer with `sudo lfs-agent approve <child> <minutes>`. When the hub is back, the computer tells it about time given while it was away within 10 seconds, so it shows under **Time left** and **End now** works for it. To end a child's time, use **End now** in the hub: `sudo lfs-agent revoke <child>` only ends it on that computer while the hub is down, because the hub's time comes back at the next sync.
 
 On a phone, use the browser's *Add to Home screen* to open the hub like an app.
 
