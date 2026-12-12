@@ -6,7 +6,7 @@ Before=display-manager.service systemd-user-sessions.service
 After=network.target
 
 [Service]
-ExecStart=/usr/local/sbin/lfs-agent run
+ExecStart=/usr/sbin/lfs-agent run
 RuntimeDirectory=lfs
 RuntimeDirectoryPreserve=yes
 # Time already approved is kept here across restarts.

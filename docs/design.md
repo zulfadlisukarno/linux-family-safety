@@ -133,7 +133,7 @@ Configurable per child on the hub (step 3), cached on each computer:
 - The agent reports logged-in children every sync and says when it stops (SIGTERM). The hub alerts parents once when a computer in use goes quiet for 90 s.
 - Clock: grants run on the monotonic clock; saved grants also store the seconds left, which caps them on restore; the daily allowance needs the clock to be no earlier than when it was last given; the hub shows clock drift.
 
-## 9. Repository layout (planned)
+## 9. Repository layout
 
 ```
 crates/
@@ -143,8 +143,7 @@ crates/
   lfs-helper/
   lfs-net/
   lfs-hub/
-web/            templates, static files for the parent app
-packaging/      debian/, systemd units, PAM config snippets
+packaging/      build-deb.sh, child/ and hub/ (debian/, systemd units, lfs-setup)
 docs/
 ```
 
@@ -153,7 +152,7 @@ docs/
 1. **Design and spike** (this document): prove Option A on Ubuntu 26.04.
 2. **First working version on the LAN:** login gate, approval with time choices, warnings, lock/logout, extend and deny, and an *Ask for more time* button for the child in `lfs-helper`.
 3. **Notifications and hardening:** push to phone and desktop, bypass review (TTY, recovery mode, clock, killing processes), offline modes.
-4. **Open source release:** `.deb` packages for agent and hub (amd64 and arm64), a PPA, a container image for the hub, install and contributor guides.
+4. **Open source release (v0.1.0):** `.deb` packages for the child's computer and the hub (amd64 and arm64) built by CI, a hub tarball for other distributions, tagged releases with checksums, README, FAQ, security policy and contributor guides. A PPA and a container image for the hub are left for later.
 
 ## 11. Open questions
 

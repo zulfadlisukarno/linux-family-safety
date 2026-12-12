@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Install the Linux Family Safety hub on an always-on Linux machine at home
-# (a mini PC, a Raspberry Pi, or any Ubuntu/Debian box with systemd).
+# Install the Linux Family Safety hub from the download (for systems without
+# .deb packages; on Ubuntu, Debian and Raspberry Pi OS use the lfs-hub .deb).
 #
-#   sudo ./install.sh            # install or upgrade
+#   sudo ./install.sh              install or upgrade
+#   sudo ./install.sh --uninstall  remove (keeps the data)
 #
 # Works with a downloaded build (lfs-hub next to this script) or your own
-# build (target/release/lfs-hub). Uninstall: sudo ./install.sh --uninstall
+# build (target/release/lfs-hub).
 set -euo pipefail
 
 [[ $EUID -eq 0 ]] || { echo "Run with sudo."; exit 1; }
@@ -19,6 +20,9 @@ if [[ "${1:-}" == "--uninstall" ]]; then
   exit 0
 fi
 
+if dpkg -s lfs-hub >/dev/null 2>&1; then
+  echo "The lfs-hub package is installed; upgrade it with apt instead."; exit 1
+fi
 bin=""
 for f in "$here/lfs-hub" "$here/../../target/release/lfs-hub"; do
   [[ -f "$f" ]] && { bin="$f"; break; }
@@ -29,38 +33,9 @@ unit="$here/lfs-hub.service"
 
 echo "==> Installing $(file -b "$bin" 2>/dev/null | cut -d, -f1-2 || echo lfs-hub)"
 install -m 0755 "$bin" /usr/local/bin/lfs-hub
-install -m 0644 "$unit" /etc/systemd/system/lfs-hub.service
+sed 's|^ExecStart=/usr/bin/lfs-hub|ExecStart=/usr/local/bin/lfs-hub|' "$unit" > /etc/systemd/system/lfs-hub.service
+chmod 0644 /etc/systemd/system/lfs-hub.service
 systemctl daemon-reload
 systemctl enable lfs-hub.service >/dev/null
 systemctl restart lfs-hub.service
-
-if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
-  ufw allow 8443/tcp >/dev/null && ufw allow 8080/tcp >/dev/null && ufw allow 5353/udp >/dev/null \
-    && echo "==> Opened ports 8443, 8080 and 5353/udp in the firewall"
-fi
-
-# Wait for the hub to start and, on first run, write its setup code.
-state=/var/lib/private/lfs-hub
-code_file=$state/setup-code
-for _ in $(seq 1 20); do
-  systemctl is-active --quiet lfs-hub.service && break
-  sleep 0.5
-done
-sleep 1
-ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
-host="${ip:-THIS-MACHINE}"
-fp=""
-if [[ -s "$state/ca.crt" ]] && command -v openssl >/dev/null; then
-  fp="$(openssl x509 -in "$state/ca.crt" -outform der | sha256sum | cut -c1-12 | tr a-f A-F | sed 's/..../& /g; s/ $//')"
-fi
-echo
-systemctl is-active --quiet lfs-hub.service || { echo "The hub did not start: see 'journalctl -u lfs-hub'."; exit 1; }
-echo "Hub is running."
-echo
-echo "1. On each parent's phone or computer, open  http://$host:8080/  and install the hub certificate."
-if [[ -s "$code_file" ]]; then
-  echo "2. Then open  https://$host:8443/setup  and enter the setup code:  $(cat "$code_file")"
-else
-  echo "2. Then open  https://$host:8443/"
-fi
-[[ -n "$fp" ]] && echo "   The hub's fingerprint is $fp."
+"$here/after-install.sh"

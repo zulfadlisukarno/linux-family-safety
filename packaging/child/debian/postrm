@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+    remove)
+        [ -d /run/systemd/system ] && systemctl daemon-reload || true
+        ;;
+    purge)
+        rm -rf /etc/lfs /var/lib/lfs-agent /run/lfs
+        groupdel lfs-children 2>/dev/null || true
+        [ -d /run/systemd/system ] && systemctl daemon-reload || true
+        ;;
+esac
+
+exit 0

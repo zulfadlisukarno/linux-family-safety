@@ -1,0 +1,28 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = configure ]; then
+    # Earlier test installs (spike/install.sh) put files in /usr/local, and an
+    # agent unit in /etc that would hide this package's one.
+    if grep -qs /usr/local/sbin/lfs-agent /etc/systemd/system/lfs-agent.service; then
+        rm -f /etc/systemd/system/lfs-agent.service /usr/local/sbin/lfs-agent /usr/local/bin/lfs-helper
+        echo "Removed an earlier test install of Linux Family Safety from /usr/local."
+    fi
+
+    /usr/sbin/lfs-setup apply
+
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload
+        systemctl enable lfs-agent.service >/dev/null 2>&1
+        systemctl restart lfs-agent.service
+    fi
+
+    if [ -z "$(getent group lfs-children | cut -d: -f4)" ]; then
+        echo
+        echo "Linux Family Safety is installed. Next:"
+        echo "  1. Make a child's account managed:   sudo lfs-setup add-child USER"
+        echo "  2. Connect this computer to your hub: sudo lfs-agent pair"
+    fi
+fi
+
+exit 0

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/zulfadlisukarno/linux-family-safety/security/advisories/new
+    about: Ways around the login gate or the hub. Please report these privately, not as an issue.
+  - name: Read the FAQ
+    url: https://github.com/zulfadlisukarno/linux-family-safety/blob/main/docs/faq.md
+    about: What it blocks, what it doesn't, and common problems.

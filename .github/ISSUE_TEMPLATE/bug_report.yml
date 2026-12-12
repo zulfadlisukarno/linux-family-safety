@@ -1,0 +1,59 @@
+name: Bug report
+description: Something doesn't work as the docs say.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. If a child can get around the login gate or the hub, please [report it privately](https://github.com/zulfadlisukarno/linux-family-safety/security/advisories/new) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead. Screenshots help.
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options:
+        - Child's computer (login screen, top-bar icon, locking)
+        - Hub (web app, pairing, notifications)
+        - Installing or removing
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Output of `dpkg -l linux-family-safety lfs-hub | tail -n +6`, or the release you downloaded.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: Ubuntu release and desktop on the child's computer, and what the hub runs on.
+      placeholder: Ubuntu 26.04 GNOME; hub on Raspberry Pi 5, Raspberry Pi OS 64-bit
+    validations:
+      required: true
+  - type: dropdown
+    id: phone
+    attributes:
+      label: Parent's device (if it matters)
+      options:
+        - Not relevant
+        - Android
+        - iPhone or iPad
+        - Linux desktop
+        - Windows or Mac
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        Child's computer: `journalctl -u lfs-agent -b | tail -n 100`. Hub: `journalctl -u lfs-hub -b | tail -n 100`.
+        Remove names you don't want to share.
+      render: text
