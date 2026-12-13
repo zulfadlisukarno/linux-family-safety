@@ -15,7 +15,7 @@ When a child logs in on an Ubuntu computer, the desktop stays locked until a par
 - **Works when the hub is down:** each child gets a rule: ask for a parent code from an authenticator app, a daily allowance, or no use.
 - **Free software:** GPLv3, written in Rust.
 
-> **Status:** v0.1.0, the first release. It is tested on Ubuntu 26.04 with GNOME ([two-VM test](docs/two-vm-results.md), [step 3 check](docs/step3-vm-results.md)). Use it, and please [report problems](https://github.com/zulfadlisukarno/linux-family-safety/issues). Read the [FAQ](docs/faq.md) for what it does and doesn't block.
+> **Status:** v0.1.1. It is tested on Ubuntu 26.04 with GNOME ([two-VM test](docs/two-vm-results.md), [step 3 check](docs/step3-vm-results.md), [release check](docs/release-vm-results.md), [several children on one computer](docs/multi-child-vm-results.md)). Use it, and please [report problems](https://github.com/zulfadlisukarno/linux-family-safety/issues). Read the [FAQ](docs/faq.md) for what it does and doesn't block.
 
 ## How it works
 

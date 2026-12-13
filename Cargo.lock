@@ -1832,7 +1832,7 @@ dependencies = [
 
 [[package]]
 name = "lfs-agent"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lfs-net",
  "lfs-proto",
@@ -1844,7 +1844,7 @@ dependencies = [
 
 [[package]]
 name = "lfs-helper"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ksni",
  "lfs-proto",
@@ -1852,7 +1852,7 @@ dependencies = [
 
 [[package]]
 name = "lfs-hub"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "argon2",
  "askama",
@@ -1888,7 +1888,7 @@ dependencies = [
 
 [[package]]
 name = "lfs-net"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
  "data-encoding",
@@ -1903,7 +1903,7 @@ dependencies = [
 
 [[package]]
 name = "lfs-proto"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "nix",
  "serde",
@@ -2222,7 +2222,7 @@ dependencies = [
 
 [[package]]
 name = "pam-lfs"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lfs-proto",
  "pamsm",

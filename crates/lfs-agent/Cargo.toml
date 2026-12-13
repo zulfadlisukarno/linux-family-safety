@@ -8,7 +8,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-lfs-net = { version = "0.1.0", path = "../lfs-net", features = ["client"] }
+lfs-net = { version = "0.1.1", path = "../lfs-net", features = ["client"] }
 lfs-proto = { path = "../lfs-proto" }
 mdns-sd = "0.22"
 nix = { workspace = true, features = ["hostname", "signal"] }
