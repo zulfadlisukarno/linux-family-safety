@@ -45,6 +45,10 @@ Each child has a rule, set under **Children** in the hub: ask for a parent code 
 - **The hub:** any 64-bit Linux with systemd (x86_64 or aarch64), such as a mini PC with Ubuntu or Debian, or a Raspberry Pi 4 or 5 with a 64-bit OS. A `.deb` for Debian and Ubuntu, a tarball for the rest.
 - **Parents:** any recent browser. Phone notifications work on Android (Chrome, Firefox, Edge), iPhone and iPad with iOS 16.4 or newer (from the Home Screen), and desktop browsers.
 
+## Can several children share one computer?
+
+Yes. Run `sudo lfs-setup add-child` for each child and add each one under **Children** in the hub; pair the computer once. Each child waits for approval, gets their own time, warnings and *Ask for more time*, and their time covers them on every paired computer. With GNOME's *Switch User*, two children can be logged in at once: the one in the background keeps using their time, and when it ends only their session locks and logs out. The child in front may see the screen flicker for a second. Parent codes work for any child, once each; the hub-down rule is set per child. Tested with three children: [results](multi-child-vm-results.md).
+
 ## Can I run the hub on the child's computer?
 
 It works, but don't: a child who can switch that computer off also switches off the hub. Use a separate always-on machine.
