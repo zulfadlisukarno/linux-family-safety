@@ -1,0 +1,25 @@
+Dec 13 17:50:12.582712 lfs-spike lfs-agent[24510]: a parent ended aisyah's time
+Dec 13 17:50:22.636342 lfs-spike lfs-agent[24510]: time is up for aisyah: locking
+Dec 13 17:51:22.664958 lfs-spike lfs-agent[24510]: grace period over for aisyah: logging out
+Dec 13 17:51:23.201305 lfs-spike lfs-agent[24510]: a login screen took the screen from session 136: switching back
+Dec 13 17:51:22.816076 lfs-spike gdm3[1389]: Gdm: Freeing conversation 'gdm-password' with active job
+Dec 13 17:51:22.848354 lfs-spike systemd-logind[1100]: New session 'c7' of user 'gdm-greeter' with class 'greeter' and type 'wayland'.
+Dec 13 17:51:22.928299 lfs-spike systemd-logind[1100]: New session '151' of user 'gdm-greeter' with class 'manager-early' and type 'unspecified'.
+Dec 13 17:51:24.136766 lfs-spike systemd-logind[1100]: Removed session 131.
+Dec 13 17:51:24.246284 lfs-spike systemd-logind[1100]: Removed session 132.
+
+136  1003 zuhaira     seat0 27427 user          tty3 no -
+137  1003 zuhaira     -     27512 manager       -    no -
+Waiting for a parent:
+  (none)
+Time left:
+  zuhaira          41m 45s
+ActiveSession=136
+Active=yes
+LockedHint=no
+136  1003 zuhaira     seat0 27427 user          tty3 no -
+137  1003 zuhaira     -     27512 manager       -    no -
+151 60584 gdm-greeter -     34574 manager-early -    no -
+153  1000 parent      -     36365 user          -    no -
+154  1000 parent      -     36370 manager       -    no -
+ c7 60584 gdm-greeter seat0 34493 greeter       tty1 no -
