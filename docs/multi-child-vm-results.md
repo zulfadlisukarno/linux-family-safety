@@ -74,3 +74,35 @@ After Zuhaira asked for 15 minutes through the menu and the hub gave them (test 
 - *"More time / You have 42 minutes of computer time left."* (from `lfs-agent`, `crates/lfs-agent/src/enforce.rs`).
 
 Only the agent's banner showed on screen; the helper's went straight to the list. That's harmless but untidy. The agent could skip its notification when the extra time answers the child's own ask, or the helper could skip its own.
+
+## Retest
+
+Run on 2026-12-13 (VM clocks, UTC) on `fix/multi-child` at `332a87e` (*Fix the multi-child VM check findings*), repeating tests 6 and 7 with the guide's updated expectations.
+
+**Build and install:** `packaging/build-deb.sh` was run in the child VM on a `git archive` of the branch. The host has no `dpkg-deb`, and its glibc (2.44) is newer than the VM's (2.43). Ubuntu's `rustc 1.93.1` built the whole workspace, including the hub, in 2 min 41 s. `linux-family-safety_0.1.0_amd64.deb` (SHA-256 `ca440999b3634bdea2c21ec64b23c697f7340f80e035e4a3549b626d38a35e01`) was installed over the release package with `apt-get install --reinstall`. The agent restarted at install. The installed `lfs-agent` and `lfs-helper` match the build's binaries once stripped, and the installed helper no longer contains *"More time approved"*. `lfs-setup status` was unchanged: three children, paired, 1 `pam_lfs` line ([output](multi-child-vm-results/r00-install.txt)).
+
+**Starting point:** **End now** for every child with time and `loginctl terminate-user` for all three, so nobody had time or a session. Then, as in tests 2–4, Aisyah logged in with 15 min and Zuhaira with 30 min through **Switch User**, with Zuhaira in front.
+
+**Both tests pass, and both findings are fixed.**
+
+| # | Test | Result |
+|---|---|---|
+| 6 | Zuhaira asks for 15 min more | ✅ **Pass.** Hub: *"Zuhaira asks for 15 min more on Study PC"* ([`r06a`](multi-child-vm-results/r06a-hub-zuhaira-asks-15.png)). One banner, *"More time / You have 45 minutes of computer time left."*, with the top bar going from `30m` to `45m` (`29m 37s` → `44m 27s`) 📸 [`r06b`](multi-child-vm-results/r06b-zuhaira-one-more-time-banner.png). Her notification list has **one** item; Aisyah's says *No Notifications*. Aisyah's time went from `14m 15s` to `14m 05s` over the same 10 s ([`r06c`](multi-child-vm-results/r06c-lists-zuhaira-one-aisyah-none.png)). [Finding 2](#2-one-approved-ask-gives-two-notifications) is fixed |
+| 7 | End now for Aisyah while Zuhaira is in front | ✅ **Pass.** Agent: *ended* (10 s after End now, at the next sync), the lock 10 s later, then the logout after the grace minute, all for aisyah only. At the logout GDM still opened a greeter and took the seat. The agent switched back 0.37 s later ([`r07-seat`](multi-child-vm-results/r07-seat.txt), [`r07-agent`](multi-child-vm-results/r07-agent.txt)): |
+
+```
+17:51:22.665 lfs-agent: grace period over for aisyah: logging out
+17:51:22.848 logind:    New session 'c7' of user 'gdm-greeter' with class 'greeter'
+17:51:22.966 seat0 ActiveSession=c7
+17:51:23.201 lfs-agent: a login screen took the screen from session 136: switching back
+17:51:23.339 seat0 ActiveSession=136
+```
+
+On screen, Zuhaira's desktop went **black for about 1 s** (9 back-to-back frames from 22.7 to 23.5 s) and then came back. The login greeter never drew, and no password was asked ([`r07a`](multi-child-vm-results/r07a-desktop-black-1s-desktop.png): before, black, after). Afterwards her session 136 is the active session and unlocked (`LockedHint=no`), with time unchanged (`41m 45s`). Her notification list has only test 6's *More time*, nothing about Aisyah ([`r07b`](multi-child-vm-results/r07b-zuhaira-after-logout-list.png)). `loginctl` has zuhaira and no aisyah. [Finding 1](#1-logging-out-a-background-child-sends-the-child-in-front-to-the-login-screen) is fixed, as far as a child can tell.
+
+**Notes:**
+- The 1 s black flash is the VT switch to the greeter and back. That's what the guide allows (*"comes back to it within a few seconds"*). A child would notice a flicker, but not a logout.
+- The greeter GDM started (`c7` on tty1) stays running in the background after the switch back. It is what **Switch User** shows next, so it is harmless.
+- Only one run of test 7; the original failure had reproduced 2 of 2 times.
+
+**State after the retest:** Zuhaira is logged in with about 41 min, and nobody else has time or a session. The hub is running.

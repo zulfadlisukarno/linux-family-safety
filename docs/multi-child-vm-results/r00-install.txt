@@ -1,0 +1,31 @@
+Waiting for a parent:
+  (none)
+Time left:
+  (none)
+---
+ca440999b3634bdea2c21ec64b23c697f7340f80e035e4a3549b626d38a35e01  /home/parent/lfs-fix/dist/linux-family-safety_0.1.0_amd64.deb
+Version: 0.1.0
+
+Running kernel seems to be up-to-date.
+
+No services need to be restarted.
+
+No containers need to be restarted.
+
+No user sessions are running outdated binaries.
+
+No VM guests are running outdated hypervisor (qemu) binaries on this host.
+active
+Children: kid aisyah zuhaira
+Login services with Family Safety: gdm-autologin gdm-fingerprint gdm-password gdm-smartcard login su
+Boot menu: password set
+Hub: paired
+Agent: running
+1
+bba39a559a766cc2 /usr/sbin/lfs-agent
+dffb3acdd03b8bea /home/parent/lfs-fix/target/release/lfs-agent
+b823efac3991f580 /usr/bin/lfs-helper
+e35c35e0cfcc57cc /home/parent/lfs-fix/target/release/lfs-helper
+ActiveEnterTimestamp=Sun 2026-12-13 17:47:51 UTC
+1
+0
