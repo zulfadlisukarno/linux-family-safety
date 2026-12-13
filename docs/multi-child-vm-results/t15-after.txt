@@ -1,0 +1,13 @@
+16:39:26
+ 16:39:26 up 0 min,  1 user,  load average: 2.20, 0.57, 0.19
+active
+Waiting for a parent:
+  (none)
+Time left:
+  aisyah           57m 21s
+  kid              58m 00s
+  zuhaira          18m 33s
+Dec 13 16:39:06.718253 lfs-spike systemd[1]: Started lfs-agent.service - Linux Family Safety agent.
+Dec 13 16:39:06.731425 lfs-spike lfs-agent[1294]: connected to hub 192.168.122.59:8443 as "Study PC"
+Dec 13 16:39:06.732241 lfs-spike lfs-agent[1294]: restored time for 3 of 3 saved grant(s)
+Dec 13 16:39:06.733571 lfs-spike lfs-agent[1294]: lfs-agent listening on /run/lfs/agent.sock (children: group lfs-children)

@@ -1,0 +1,14 @@
+BAD PASSWORD: The password contains the user name in some form
+'aisyah' now needs a parent's approval to log in.
+Add 'aisyah' as a child on the hub's Children page too, with the user name 'aisyah'.
+BAD PASSWORD: The password contains the user name in some form
+'zuhaira' now needs a parent's approval to log in.
+Add 'zuhaira' as a child on the hub's Children page too, with the user name 'zuhaira'.
+Children: kid aisyah zuhaira
+Login services with Family Safety: gdm-autologin gdm-fingerprint gdm-password gdm-smartcard login su
+Boot menu: password set
+Hub: paired
+Agent: running
+1
+uid=1002(aisyah) gid=1002(aisyah) groups=1002(aisyah),100(users),986(lfs-children)
+uid=1003(zuhaira) gid=1003(zuhaira) groups=1003(zuhaira),100(users),986(lfs-children)

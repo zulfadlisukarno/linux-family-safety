@@ -1,0 +1,17 @@
+Dec 13 16:26:19.614869 lfs-spike lfs-agent[5280]: a parent ended aisyah's time
+Dec 13 16:26:19.631945 lfs-spike runuser[17533]: pam_unix(runuser:session): session opened for user aisyah(uid=1002) by (uid=0)
+Dec 13 16:26:19.673553 lfs-spike runuser[17533]: pam_unix(runuser:session): session closed for user aisyah
+Dec 13 16:26:29.687728 lfs-spike lfs-agent[5280]: time is up for aisyah: locking
+Dec 13 16:27:29.712830 lfs-spike lfs-agent[5280]: grace period over for aisyah: logging out
+
+16  1000 parent      -     6729  user          -    no -
+18  1000 parent      -     6738  manager       -    no -
+25  1003 zuhaira     seat0 9760  user          tty3 no -
+26  1003 zuhaira     -     9953  manager       -    no -
+40 60584 gdm-greeter -     17842 manager-early -    no -
+41  1000 parent      -     18787 user          -    no -
+c7 60584 gdm-greeter seat0 17727 greeter       tty1 no -
+Waiting for a parent:
+  (none)
+Time left:
+  zuhaira          39m 00s

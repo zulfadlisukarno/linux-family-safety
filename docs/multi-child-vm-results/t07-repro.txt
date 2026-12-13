@@ -1,0 +1,5 @@
+Dec 13 16:40:17.755732 lfs-spike lfs-agent[1294]: a parent ended aisyah's time
+Dec 13 16:40:27.815156 lfs-spike lfs-agent[1294]: time is up for aisyah: locking
+Dec 13 16:41:27.852218 lfs-spike lfs-agent[1294]: grace period over for aisyah: logging out
+Dec 13 16:41:27.923905 lfs-spike gdm3[1389]: Gdm: Freeing conversation 'gdm-password' with active job
+Dec 13 16:41:27.962053 lfs-spike systemd-logind[1100]: New session 'c3' of user 'gdm-greeter' with class 'greeter' and type 'wayland'.

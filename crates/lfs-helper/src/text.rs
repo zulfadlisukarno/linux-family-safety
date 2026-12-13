@@ -56,18 +56,13 @@ pub fn ask_line(ask: AskStatus) -> Option<String> {
 }
 
 /// A notification to show when a request is answered.
-pub fn on_change(before: AskStatus, now: AskStatus, left: Option<u64>) -> Option<(String, String)> {
+pub fn on_change(before: AskStatus, now: AskStatus) -> Option<(String, String)> {
     if !matches!(before, AskStatus::Waiting { .. }) || before == now {
         return None;
     }
     match now {
-        AskStatus::Approved => Some((
-            "More time approved".into(),
-            match left {
-                Some(s) => format!("You have {} left.", long(s)),
-                None => String::new(),
-            },
-        )),
+        // The agent already shows "More time" whenever a parent adds time.
+        AskStatus::Approved => None,
         AskStatus::Denied => Some(("A parent said not now".into(), String::new())),
         AskStatus::NoAnswer => Some(("No answer from a parent".into(), "Try again later.".into())),
         _ => None,
@@ -95,17 +90,14 @@ mod tests {
     #[test]
     fn notifications() {
         let w = AskStatus::Waiting { minutes: 30 };
-        assert_eq!(
-            on_change(w, AskStatus::Approved, Some(70 * 60)),
-            Some((
-                "More time approved".into(),
-                "You have 1 hour 10 minutes left.".into()
-            ))
-        );
-        assert!(on_change(w, AskStatus::Denied, None).is_some());
-        assert!(on_change(w, w, None).is_none());
         assert!(
-            on_change(AskStatus::None, AskStatus::Approved, None).is_none(),
+            on_change(w, AskStatus::Approved).is_none(),
+            "the agent's More time notification covers it"
+        );
+        assert!(on_change(w, AskStatus::Denied).is_some());
+        assert!(on_change(w, w).is_none());
+        assert!(
+            on_change(AskStatus::None, AskStatus::Approved).is_none(),
             "only for answers we saw coming"
         );
     }
