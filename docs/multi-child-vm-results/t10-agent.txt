@@ -1,0 +1,15 @@
+Dec 13 16:29:36.213882 lfs-spike lfs-agent[5280]: kid is waiting for approval (gdm-password)
+Dec 13 16:30:36.790633 lfs-spike lfs-agent[5280]: warning kid: 59s left
+Dec 13 16:31:36.875861 lfs-spike lfs-agent[5280]: time is up for kid: locking
+Dec 13 16:32:36.901987 lfs-spike lfs-agent[5280]: grace period over for kid: logging out
+Waiting for a parent:
+  (none)
+Time left:
+  zuhaira          33m 57s
+16  1000 parent      -     6729  user          -    no  -
+18  1000 parent      -     6738  manager       -    no  -
+25  1003 zuhaira     seat0 9760  user          tty3 yes 1min 21s ago
+26  1003 zuhaira     -     9953  manager       -    no  -
+54 60585 gdm-greeter -     21774 manager-early -    no  -
+55  1000 parent      -     22770 user          -    no  -
+c8 60585 gdm-greeter seat0 21712 greeter       tty1 no  -

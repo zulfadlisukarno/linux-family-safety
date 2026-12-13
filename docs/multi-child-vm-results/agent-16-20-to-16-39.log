@@ -1,0 +1,33 @@
+Dec 13 16:20:28.758858 lfs-spike lfs-agent[5280]: aisyah is waiting for approval (gdm-password)
+Dec 13 16:21:30.513866 lfs-spike lfs-agent[5280]: zuhaira is waiting for approval (gdm-password)
+Dec 13 16:21:49.029381 lfs-spike lfs-agent[5280]: zuhaira is waiting for approval (gdm-password)
+Dec 13 16:25:16.013766 lfs-spike lfs-agent[5280]: zuhaira asks for 15 more minutes (hub request 5)
+Dec 13 16:26:19.614869 lfs-spike lfs-agent[5280]: a parent ended aisyah's time
+Dec 13 16:26:29.687728 lfs-spike lfs-agent[5280]: time is up for aisyah: locking
+Dec 13 16:27:29.712830 lfs-spike lfs-agent[5280]: grace period over for aisyah: logging out
+Dec 13 16:28:29.921823 lfs-spike lfs-agent[5280]: aisyah is waiting for approval (gdm-password)
+Dec 13 16:28:51.930673 lfs-spike lfs-agent[5280]: kid is waiting for approval (login)
+Dec 13 16:29:20.753661 lfs-spike lfs-agent[5280]: a parent ended kid's time
+Dec 13 16:29:30.766481 lfs-spike lfs-agent[5280]: time is up for kid (not logged in)
+Dec 13 16:29:36.213882 lfs-spike lfs-agent[5280]: kid is waiting for approval (gdm-password)
+Dec 13 16:30:36.790633 lfs-spike lfs-agent[5280]: warning kid: 59s left
+Dec 13 16:31:36.875861 lfs-spike lfs-agent[5280]: time is up for kid: locking
+Dec 13 16:32:36.901987 lfs-spike lfs-agent[5280]: grace period over for kid: logging out
+Dec 13 16:33:51.936189 lfs-spike lfs-agent[5280]: a parent ended zuhaira's time
+Dec 13 16:34:02.000013 lfs-spike lfs-agent[5280]: time is up for zuhaira: locking
+Dec 13 16:35:02.019544 lfs-spike lfs-agent[5280]: grace period over for zuhaira: logging out
+Dec 13 16:35:21.303338 lfs-spike lfs-agent[5280]: hub unreachable (sync): Connection refused (os error 111)
+Dec 13 16:36:09.385568 lfs-spike lfs-agent[5280]: aisyah: wrong parent code
+Dec 13 16:36:48.410191 lfs-spike lfs-agent[5280]: aisyah: 60 min with a parent code (hub out of reach)
+Dec 13 16:37:24.597300 lfs-spike lfs-agent[5280]: kid: wrong parent code
+Dec 13 16:37:26.994026 lfs-spike lfs-agent[5280]: kid: 60 min with a parent code (hub out of reach)
+Dec 13 16:37:59.781942 lfs-spike lfs-agent[5280]: zuhaira: 20 min for today (hub out of reach)
+Dec 13 16:38:31.678102 lfs-spike lfs-agent[5280]: told the hub about aisyah's time approved here
+Dec 13 16:38:31.682987 lfs-spike lfs-agent[5280]: told the hub about kid's time approved here
+Dec 13 16:38:31.687852 lfs-spike lfs-agent[5280]: told the hub about zuhaira's time approved here
+Dec 13 16:38:31.689996 lfs-spike lfs-agent[5280]: hub reachable again
+Dec 13 16:38:57.869448 lfs-spike lfs-agent[5280]: stopping (SIGTERM)
+Dec 13 16:38:57.869467 lfs-spike systemd[1]: Stopping lfs-agent.service - Linux Family Safety agent...
+Dec 13 16:38:57.881062 lfs-spike systemd[1]: lfs-agent.service: Deactivated successfully.
+Dec 13 16:38:57.881315 lfs-spike systemd[1]: Stopped lfs-agent.service - Linux Family Safety agent.
+Dec 13 16:38:57.882509 lfs-spike systemd[1]: lfs-agent.service: Consumed 4.071s CPU time over 25min 30.534s wall clock time, 4.9M memory peak.

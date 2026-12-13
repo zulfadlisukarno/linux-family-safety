@@ -1,0 +1,19 @@
+$ sudo lfs-setup status
+Children: kid aisyah zuhaira
+Login services with Family Safety: gdm-autologin gdm-fingerprint gdm-password gdm-smartcard login su
+Boot menu: password set
+Hub: paired
+Agent: running
+$ grep -c pam_lfs /etc/pam.d/gdm-password
+1
+$ sudo lfs-agent status
+Waiting for a parent:
+  (none)
+Time left:
+  (none)
+$ loginctl list-sessions
+ 1 60578 gdm-greeter -     1425 manager-early -    no -
+16  1000 parent      -     6729 user          -    no -
+18  1000 parent      -     6738 manager       -    no -
+19  1000 parent      -     7003 user          -    no -
+c1 60578 gdm-greeter seat0 1416 greeter       tty1 no -

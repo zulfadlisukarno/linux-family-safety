@@ -1,0 +1,8 @@
+Waiting for a parent:
+  (none)
+Time left:
+  aisyah           58m 36s
+  kid              59m 14s
+  zuhaira          19m 47s
+Dec 13 16:37:59.781942 lfs-spike lfs-agent[5280]: zuhaira: 20 min for today (hub out of reach)
+Dec 13 16:37:59 lfs-spike gdm-password][30069]: pam_lfs(gdm-password:account): zuhaira allowed, 1200s left
