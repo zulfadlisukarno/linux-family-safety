@@ -148,7 +148,7 @@ pub fn run(socket: String) -> ExitCode {
                 remaining_secs,
                 ask,
             }) => {
-                if let Some((title, body)) = text::on_change(last_ask, *ask, *remaining_secs) {
+                if let Some((title, body)) = text::on_change(last_ask, *ask) {
                     notify(&title, &body);
                 }
                 last_ask = *ask;

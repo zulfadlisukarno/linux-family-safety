@@ -180,5 +180,50 @@ pub fn terminate(user: &str) {
         return;
     }
     eprintln!("grace period over for {user}: logging out");
+    // Another child may be at the screen while this one's session is in the
+    // background (Switch User). When the background session ends, GDM opens
+    // a new login screen and switches to it, so put the one in front back.
+    let front = active_session("seat0").filter(|s| !sessions(user).contains(s));
     run(Command::new("loginctl").args(["terminate-user", user]));
+    if let Some(front) = front {
+        std::thread::spawn(move || keep_in_front(&front));
+    }
+}
+
+fn session_prop(id: &str, prop: &str) -> Option<String> {
+    Command::new("loginctl")
+        .args(["show-session", id, "-p", prop, "--value"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+        .filter(|v| !v.is_empty())
+}
+
+fn active_session(seat: &str) -> Option<String> {
+    Command::new("loginctl")
+        .args(["show-seat", seat, "-p", "ActiveSession", "--value"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+        .filter(|v| !v.is_empty())
+}
+
+/// For a few seconds after a logout, switch the seat back to `front` if a
+/// login screen took it. Stops if `front` itself goes away.
+fn keep_in_front(front: &str) {
+    for _ in 0..20 {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        if session_prop(front, "State").is_none_or(|s| s == "closing") {
+            return;
+        }
+        let Some(now) = active_session("seat0") else {
+            continue;
+        };
+        if now != front && session_prop(&now, "Class").as_deref() == Some("greeter") {
+            eprintln!("a login screen took the screen from session {front}: switching back");
+            run(Command::new("loginctl").args(["activate", front]));
+        }
+    }
 }
