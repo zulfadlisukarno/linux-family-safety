@@ -35,9 +35,9 @@ To switch user in GNOME: the top-right menu, the power button, **Switch User…*
 | 8 | Log in as aisyah again (Switch User). | She waits for a parent again 📸. Press **Not now** and **Escape** to go back. |
 | 9 | Log in as kid on the text console (Ctrl+Alt+F4) while zuhaira is logged in. Approve **15 min**. | The console waits for a parent; the hub names kid. After approval, kid's console shell opens. Three entries are never mixed up on the hub. Log kid out (`exit`). |
 | 10 | Give kid **2 min** from the hub (`End now` first if kid still has time, then log in as kid with Switch User and approve with a custom 2 minutes). Stay on kid's desktop. | *Time is almost up* warnings reach kid only. At 0 kid's session locks and is logged out a minute later. Zuhaira's session and time carry on (`lfs-agent status`). |
-| 11 | **Hub down:** stop the hub (`sudo systemctl stop lfs-hub`) and wait 15 s. Switch User to aisyah (no time). | Aisyah is asked for a parent code. A code from `oathtool` lets her in with 60 min. |
+| 11 | **Hub down:** press **End now** for Zuhaira on the hub and wait 90 s (she is logged out). Then stop the hub (`sudo systemctl stop lfs-hub`) and wait 15 s. Switch User to aisyah (no time). | Aisyah is asked for a parent code. A code from `oathtool` lets her in with 60 min. |
 | 12 | Still hub down: Switch User to kid (no time). Type the **same** code as test 11, then a fresh one. | The same code is refused (*"That code didn't work"*). A fresh code works. |
-| 13 | Still hub down: log out zuhaira, revoke her time on the computer (`sudo lfs-agent revoke zuhaira`), and log her in again. | Her own rule applies: she gets 20 min without a code (*once a day*). Aisyah and kid were asked for codes, so the rules are per child 📸. |
+| 13 | Still hub down: Switch User to zuhaira (no time). | Her own rule applies: she gets 20 min without a code (*once a day*). Aisyah and kid were asked for codes, so the rules are per child 📸. |
 | 14 | Start the hub again and wait 15 s. | **Time left** shows all three children with the right minutes, given while the hub was away 📸. |
 | 15 | Reboot the child VM with all three having time. After it starts, `sudo lfs-agent status`. | Each child's time is restored separately (each a little less than before the reboot), with no mix-up. |
 
