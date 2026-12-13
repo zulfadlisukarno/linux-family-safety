@@ -1,0 +1,10 @@
+Waiting for a parent:
+  (none)
+Time left:
+  aisyah           58m 06s
+  kid              58m 45s
+  zuhaira          19m 18s
+Dec 13 16:38:31.678102 lfs-spike lfs-agent[5280]: told the hub about aisyah's time approved here
+Dec 13 16:38:31.682987 lfs-spike lfs-agent[5280]: told the hub about kid's time approved here
+Dec 13 16:38:31.687852 lfs-spike lfs-agent[5280]: told the hub about zuhaira's time approved here
+Dec 13 16:38:31.689996 lfs-spike lfs-agent[5280]: hub reachable again
