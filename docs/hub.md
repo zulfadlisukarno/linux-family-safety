@@ -113,6 +113,20 @@ How it works: notifications travel through the phone maker's push service (Googl
 
 If a notification never arrives: check that **Send a test** works, that notifications for the browser aren't silenced in the phone's settings, and that battery saving isn't stopping the browser. Press **Turn off** on the card to stop notifications on that device.
 
+## Reaching the hub from outside home (optional)
+
+The hub is made for your home network. To open it from anywhere, you can put it behind a tunnel such as [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/), with `cloudflared` running on the hub machine:
+
+1. Save the hub's certificate authority where `cloudflared` can read it:
+   ```bash
+   sudo mkdir -p /etc/cloudflared
+   curl -s http://localhost:8080/ca.pem | sudo tee /etc/cloudflared/lfs-hub-ca.pem
+   ```
+2. Add a route for your hostname (for example `family.example.com`) to `https://localhost:8443`. Under the route's TLS settings, set **CA Pool** to `/etc/cloudflared/lfs-hub-ca.pem` (in `config.yml`: `originRequest: { caPool: /etc/cloudflared/lfs-hub-ca.pem }`). Without it the tunnel answers *502*, because `cloudflared` doesn't trust the hub's own certificate. Don't set an HTTP Host header override: the hub refuses form posts whose origin doesn't match.
+3. Open the hub at the new address. Browsers see the tunnel's public certificate, so nothing needs installing. Press **Turn on** for phone notifications again there: they belong to the address you turned them on from. With the public address, **Give** and **Not now** in a notification work away from home too.
+
+Children's computers keep using the hub on your network; the tunnel changes nothing for them. This puts the parent sign-in on the internet: use long passphrases, and preferably put an access check in front (for example Cloudflare Access with a one-time code to the parents' email). The hub locks a user name for 5 minutes after 5 wrong passphrases.
+
 ## Using it
 
 The **Home** page updates by itself every few seconds:
